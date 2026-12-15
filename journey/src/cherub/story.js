@@ -54,11 +54,11 @@ export const SCENES = [
     covers: [`${E} 28:1`, `${E} 28:2`, `${E} 28:11`, `${E} 28:12`], creatures: [],
     acts: [{ label: "I", title: "The Anointed Cherub", at: 0 }],
     captions: [
-      n(1, 5.5, "God spoke through Ezekiel against the king of Tyre and the Pharaoh of Egypt. In those words he described another: the anointed cherub in Eden, who fell."),
-      v(6, 9.5, "The word of the LORD came again unto me, saying,", `${E} 28:1`),
-      his(10, 14.5, "I am a God, I sit in the seat of God, in the midst of the seas", `${E} 28:2`),
-      v(15, 18.5, "yet thou art a man, and not God", `${E} 28:2`),
-      h(19.5, 25, "Son of man, take up a lamentation upon the king of Tyrus", `${E} 28:12`),
+      n(1, 5, "God spoke through Ezekiel against the king of Tyre and the Pharaoh of Egypt. In those words he described another: the anointed cherub in Eden, who fell."),
+      v(5.5, 11.5, "The word of the LORD came again unto me, saying,", `${E} 28:1`),
+      his(12, 16.5, "I am a God, I sit in the seat of God, in the midst of the seas", `${E} 28:2`),
+      v(17, 20.5, "yet thou art a man, and not God", `${E} 28:2`),
+      h(21, 25.5, "Son of man, take up a lamentation upon the king of Tyrus", `${E} 28:12`),
     ],
   },
   {

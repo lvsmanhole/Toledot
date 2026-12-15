@@ -3,5 +3,5 @@
 import { createLandscape } from "../../kit/landscape.js";
 
 export function create(ctx) {
-  return createLandscape(ctx, { sky: () => "night", camera: [[0, [0, 5, 20], [0, 5, 0], 50]] });
+  return createLandscape(ctx, { sky: () => "night", camera: [[0, [0, 5, 20], [0, 5, 0], 50], [20, [0, 5, 18], [0, 5, 0], 50]] });
 }

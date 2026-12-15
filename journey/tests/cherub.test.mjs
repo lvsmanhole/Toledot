@@ -37,7 +37,9 @@ test("the opening note states the premise before any scripture", () => {
 });
 
 test("his words are styled as his", () => {
-  for (const c of cherub.CAPTIONS.filter((c) => /I am a God/.test(c.text))) assert.equal(c.voice, "his");
+  const his = cherub.CAPTIONS.filter((c) => /I am a God/.test(c.text));
+  assert.ok(his.length > 0, "no caption gives his words");
+  for (const c of his) assert.equal(c.voice, "his");
 });
 
 test("the end card names how far the page is built, and gives 28:19 only when all four slices are", () => {
