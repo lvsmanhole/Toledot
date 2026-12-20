@@ -66,8 +66,10 @@ export function create(ctx) {
       [8.2, [E[0] + 2, Ey + 7, E[1] + 2], [E[0] - 12, 10, E[1] - 140], 50],
       [9.9, [24, 42, -520], [4, 8, -1100], 54],
       [11.7, [34, 34, -1148], [T[0] - 8, 6, T[1] - 4], 50],
-      [14.2, [40, 22, -1222], [P[0], Py + 7, P[1]], 46],
-      [16.6, [24, 17, -1246], [P[0], Py + 9, P[1]], 44],
+      // while he speaks the view looks down across the roofs, so the king's house and its light stand in the upper
+      // part of the frame, above the caption
+      [14.2, [40, 22, -1222], [P[0], Py - 22, P[1]], 46],
+      [16.6, [30, 24, -1238], [P[0], Py - 6, P[1]], 50],
       [18.6, [62, 48, -1184], [T[0], 24, T[1] - 40], 52],
       [20.6, [74, 92, -1150], [T[0], 0, T[1] - 16], 56],
       [23.4, [50, 150, -1232], [T[0], 0, T[1] - 30], 58],
@@ -320,7 +322,9 @@ export function create(ctx) {
     const shrink = sramp(rel, 17, 20.5);
     const breathe = reducedMotion ? 1 : 1 + 0.05 * Math.sin(time * 0.9);
     royal.scale.setScalar(lerp(40, 4, shrink) * breathe * (0.6 + 0.4 * full));
-    royal.material.opacity = full * lerp(0.9, 0.55, shrink);
+    // while he speaks the halo is held low, so his words stay clear of his light
+    const words = pulse(rel, 11.5, 12.3, 16.3, 17);
+    royal.material.opacity = full * lerp(0.9, 0.55, shrink) * (1 - 0.6 * words);
     royalCore.scale.setScalar(lerp(9, 1.6, shrink));
     royalCore.material.opacity = full * lerp(1, 0.7, shrink);
     royalLamp.intensity = full * lerp(900, 60, shrink);
