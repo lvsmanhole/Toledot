@@ -34,6 +34,9 @@ function islandHeight(x, z) {
   const rise = 5.5 * Math.exp(-((x - P[0]) ** 2 + (z - P[1]) ** 2) / 700);
   return -7 + plateau + rise * (r < R ? 1 : 0) + fbm2(x * 0.05, z * 0.05, 3, 61) * 0.6;
 }
+// the wind over Chebar falls to nothing at the word of the LORD; a sea wind at Tyre rises and falls again
+const windAt = (rel) => 0.42 * (1 - sramp(rel, 5.2, 7)) + 0.18 * pulse(rel, 9, 12, 19, 22);
+
 const ROCK = { low: [0.36, 0.32, 0.26], high: [0.4, 0.36, 0.3], rock: [0.3, 0.27, 0.23], snow: [0.4, 0.36, 0.3], wet: [0.16, 0.14, 0.12], snowLine: 999 };
 
 export function create(ctx) {
@@ -54,8 +57,8 @@ export function create(ctx) {
       const light = sramp(rel, 22.5, 26);
       return [[(1 - sramp(rel, 2, 7)) * 0.4 * (1 - light), "dusk"], [(0.6 + 0.4 * sramp(rel, 2, 7)) * (1 - light), "night"], [light, "sacred"]];
     },
-    // the word of the LORD: the wind drops and everything is still; a sea wind at Tyre that falls again
-    wind: (rel) => 0.42 * (1 - sramp(rel, 5.2, 7)) + 0.18 * pulse(rel, 9, 12, 19, 22),
+    // the word of the LORD: the wind drops and everything is still
+    wind: windAt,
     camera: [
       [0, [river(130) + 6, 5, 150], [river(60) - 22, 1.2, 56], 46],
       [4, [river(58) - 5, 3.4, 84], [river(20) - 26, 1, 20], 42],
@@ -79,7 +82,7 @@ export function create(ctx) {
     // water and wind; the wind falls away at the word; the sea at Tyre; then a low drone for the lamentation
     audio: (rel) => ({
       water: 0.32 * (1 - sramp(rel, 7.5, 9)) + 0.4 * pulse(rel, 9.5, 11.5, 19.5, 22.5),
-      wind: 0.42 * (1 - sramp(rel, 5.2, 7)) + 0.03 + 0.14 * pulse(rel, 9, 12, 19, 22),
+      wind: 0.03 + windAt(rel),
       drone: 0.16 + 0.12 * sramp(rel, 11.5, 13) + 0.3 * sramp(rel, 17, 22),
       shimmer: 0.25 * sramp(rel, 23, 26),
     }),
@@ -111,7 +114,7 @@ export function create(ctx) {
   ezekiel.rotation.y = Math.PI + 0.25;
   chebar.add(ezekiel);
   // a few cooking fires among the captives, banked low
-  const embers = [[river(30) - 26, 34], [river(60) - 24, 62]].map(([x, z]) => {
+  const embers = [[river(30) - 26, 34], [river(60) - 24, 62], [river(48) - 16.5, 48]].map(([x, z]) => {
     const g = glowSprite(0xff8a3a, 2.2, 0.5);
     g.position.set(x, h(x, z) + 1.1, z);
     chebar.add(g);
@@ -169,7 +172,9 @@ export function create(ctx) {
   royalCore.material.fog = false;
   royalCore.position.copy(royal.position);
   tyre.add(royalCore);
-  const royalLamp = new THREE.PointLight(0xffc27a, 0, 140, 1.4);
+  // its light reaches the king's house and the roofs round it, but not the harbour water: a specular
+  // highlight there would be a second light competing with this one
+  const royalLamp = new THREE.PointLight(0xffc27a, 0, 46, 1.2);
   royalLamp.position.set(P[0], Py + 15, P[1] + 4);
   tyre.add(royalLamp);
 
@@ -302,7 +307,13 @@ export function create(ctx) {
     trees.update({ time, wind });
     chebar.visible = rel < 11;
     tyre.visible = rel > 7.5;
-    embers.forEach((g, i) => { g.material.opacity = 0.45 + 0.12 * Math.sin(time * 3 + i * 2); });
+    embers.forEach((g, i) => { g.material.opacity = 0.45 + (reducedMotion ? 0 : 0.12 * Math.sin(time * 3 + i * 2)); });
+    // the river at night: dark, keeping only a little of the sky's reflection; the open sea a little more
+    // (given the scene's environment as its own map, so its intensity can differ from everything else's)
+    if (L.scene.environment) {
+      L.water.material.envMap = L.scene.environment;
+      L.water.material.envMapIntensity = L.scene.environmentIntensity * lerp(0.38, 0.6, sramp(rel, 8, 10));
+    }
 
     // the royal light: full over the height while he speaks, then shrinking to a lamp — "yet thou art a man"
     const full = sramp(rel, 9, 12.5);
@@ -314,7 +325,7 @@ export function create(ctx) {
     royalCore.material.opacity = full * lerp(1, 0.7, shrink);
     royalLamp.intensity = full * lerp(900, 60, shrink);
     lit.color.setRGB(1, 0.75, 0.44).multiplyScalar(lerp(1.0, 0.6, shrink));
-    lampMat.opacity = 0.9 * (1 - 0.4 * sramp(rel, 21, 24));
+    lampMat.opacity = 0.9 * (1 - 0.4 * sramp(rel, 21, 23.5)) * (1 - sramp(rel, 23.5, 25));
     heads.forEach((g) => { g.material.opacity = 0.75 * (1 - 0.5 * shrink); });
 
     for (const s of fleet) {
@@ -327,7 +338,7 @@ export function create(ctx) {
     const show = sramp(rel, 21.5, 23.5);
     const light = sramp(rel, 23.5, 26);
     for (const c of clouds) {
-      c.material.uniforms.uTime.value = time;
+      c.material.uniforms.uTime.value = reducedMotion ? 0 : time;
       c.material.uniforms.uShow.value = show;
       c.material.uniforms.uLight.value.copy(night).lerp(dawnLight, light);
     }
