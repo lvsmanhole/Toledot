@@ -51,10 +51,15 @@ const segDist = (x, z, [ax, az], [bx, bz]) => {
  * the grass grows thick (the view works there). returns { update(state, fogScale) }, to be called from the
  * scene's onUpdate; fogScale thins the haze for a view from far off.
  */
+/** the terrain grid for a quality: the one count that createTerrain, meshGround and createCrest all share */
+export function terrainSegments(ctx) {
+  return ctx.mobile ? 120 : ctx.quality === "low" ? 170 : 280;
+}
+
 export function gardenOfGod(L, ctx, { clear = [], sight = [], grass: lawn = null } = {}) {
   const low = ctx.quality === "low";
   const phone = Boolean(ctx.mobile);
-  const terrain = createTerrain(phone ? 120 : low ? 170 : 280, ctx.quality);
+  const terrain = createTerrain(terrainSegments(ctx), ctx.quality);
   const water = createWater();
   const mist = mistSea();
   const jewels = createJewels(low || phone, rng(55));

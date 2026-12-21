@@ -120,7 +120,7 @@ export function createLandscape(ctx, options) {
           const solid = m && !m.isShaderMaterial && !m.transparent && m.side !== THREE.BackSide && m.blending === THREE.NormalBlending;
           // (small props and big crowds opt out with userData.noShadow: their shadows are too small to see
           // but the shadow pass would draw every instance again)
-          o.castShadow = solid && !o.userData.noShadow && o !== terrain?.mesh && o !== water?.mesh;
+          o.castShadow = (solid || o.userData.castShadow === true) && !o.userData.noShadow && o !== terrain?.mesh && o !== water?.mesh;
           o.receiveShadow = solid || o === terrain?.mesh;
         });
       }

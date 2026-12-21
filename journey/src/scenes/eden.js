@@ -12,7 +12,6 @@ import { mergeGeometries, mergeVertices } from "three/examples/jsm/utils/BufferG
 
 import { NOISE, fbm2, rng } from "../engine/noise.js";
 import { createStars } from "../engine/stars.js";
-import { TERRAIN_LAYERS, splatMaterial } from "../kit/surface.js";
 import { createTrees as kitTrees, scatterRocks } from "../kit/vegetation.js";
 import { personMaterial, robedGeometry } from "../kit/figures.js";
 import { livingCreature } from "../kit/cherub.js";

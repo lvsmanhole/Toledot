@@ -10,6 +10,8 @@ const smooth = (x) => x * x * (3 - 2 * x);
 const CLEARING = new THREE.Vector2(0, -12);
 
 export const STONE_NAMES = ["sardius", "topaz", "diamond", "beryl", "onyx", "jasper", "sapphire", "emerald", "carbuncle"];
+/** the line of the stones-of-fire shader a scene may extend (castout.js puts each stone out); one string, so they cannot drift */
+export const FIRE_EMISSIVE = "totalEmissiveRadiance = heat * h * 2.4;";
 export const GOLD = [0.88, 0.66, 0.23];
 
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
@@ -258,7 +260,7 @@ function innerFireMaterial() {
           h *= 1.0 + uFlare.w * exp(-fd * fd);
           vec3 heat = mix(vec3(0.6, 0.08, 0.01), vec3(1.0, 0.42, 0.08), smoothstep(0.1, 0.6, h));
           heat = mix(heat, vec3(1.0, 0.86, 0.62), smoothstep(0.7, 1.0, h) * uWhite);
-          totalEmissiveRadiance = heat * h * 2.4;
+          ${FIRE_EMISSIVE}
         }`);
   };
   mat.customProgramCacheKey = () => "stones-of-fire-inner";

@@ -18,7 +18,7 @@ import * as THREE from "three";
 import { anointedCherub } from "../../kit/cherub.js";
 import { glowSprite, lerp, pulse, sramp } from "../../kit/common.js";
 import { createLandscape } from "../../kit/landscape.js";
-import { C, F, P0, RS, RW, beatLight, createCrest, gardenOfGod, keepAbove, meshGround, summitStones, turn } from "../garden-of-god.js";
+import { C, F, P0, RS, RW, beatLight, createCrest, gardenOfGod, keepAbove, meshGround, summitStones, terrainSegments, turn } from "../garden-of-god.js";
 
 // the summit (C), his front (F), the loop he walks (RW) and the ring of the stones (RS, COUNT) are shared with
 // the iniquity scene through ../garden-of-god.js; so is the crest at the summit's heart, inside his loop
@@ -41,7 +41,7 @@ const angleAt = (rel) => A0 + Math.PI * 2 * along(rel);
 export function create(ctx) {
   const phone = Boolean(ctx.mobile);
   const low = ctx.quality === "low";
-  const ground = meshGround(phone ? 120 : low ? 170 : 280);
+  const ground = meshGround(terrainSegments(ctx));
   const y0 = ground(P0.x, P0.y);
   const yC = ground(C.x, C.y);
   const far = phone ? 1.3 : 1; // a phone's frame is narrow: the close views stand a little farther off
@@ -123,7 +123,7 @@ export function create(ctx) {
   const garden = gardenOfGod(L, ctx, { clear: [[C.x, C.y, 64]], sight }); // (the walk's view goes round at 60)
 
   // the crest at the summit's heart, within the loop he walks
-  L.add(createCrest(phone ? 120 : low ? 170 : 280, garden.terrain.material, { phone }).mesh);
+  L.add(createCrest(terrainSegments(ctx), garden.terrain.material, { phone }).mesh);
 
   // the stones of fire, a full ring on the summit (Ezekiel 28:14), burning from within
   const { fire, light: fireLight, stonesAt } = summitStones(L, ground); // (fireLight goes with him, among the stones nearest him)

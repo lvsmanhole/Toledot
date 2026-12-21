@@ -1259,6 +1259,13 @@ export function anointedCherub({ scale = 2.2, seed = 11, detail = "high", embers
   });
 
   group.scale.setScalar(scale);
+  // his solid body casts a shadow in every scene (landscape.js would otherwise decide once, from whether the
+  // material happened to be transparent at its first update)
+  group.traverse((o) => {
+    if (!o.isMesh || o.isSprite) return;
+    const m = o.material;
+    if (m && !m.isShaderMaterial && m.side !== THREE.BackSide && m.blending === THREE.NormalBlending) o.userData.castShadow = true;
+  });
   const col = new THREE.Color();
   const em = new THREE.Color();
   const home = new THREE.Vector3();
@@ -1279,7 +1286,12 @@ export function anointedCherub({ scale = 2.2, seed = 11, detail = "high", embers
     set({ show = 1, time = 0, glory = 1, pride = 0, burn = 0, ash = 0, walk = 0, music = 0, reducedMotion = false, pixelRatio = 1, lie = 0 } = {}) {
       group.visible = show > 0.005;
       if (!group.visible) return;
-      for (const m of materials) { m.opacity = show; m.transparent = show < 1; }
+      for (const m of materials) {
+        m.opacity = show;
+        // three does not recompile when `transparent` flips after the first compile: ask for it
+        const t = show < 1;
+        if (m.transparent !== t) { m.transparent = t; m.needsUpdate = true; }
+      }
       const live = 1 - ash;
       const fire = clamp01(burn * 3) * (1 - 0.3 * burn) * live;
       const shimmer = music * glory * (1 - burn);

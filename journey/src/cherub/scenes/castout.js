@@ -31,9 +31,9 @@ import { cameraRig, glowSprite, lerp, pulse, sramp } from "../../kit/common.js";
 import { flame, lightShaft, smoke } from "../../kit/effects.js";
 import { figure, personMaterial, robedGeometry } from "../../kit/figures.js";
 import { createLandscape } from "../../kit/landscape.js";
-import { height } from "../../kit/mountain.js";
+import { FIRE_EMISSIVE, height } from "../../kit/mountain.js";
 import { fbm2, rng } from "../../engine/noise.js";
-import { C, F, createCrest, crestGround, gardenOfGod, keepAbove, meshGround, summitStones, turn } from "../garden-of-god.js";
+import { C, F, createCrest, crestGround, gardenOfGod, keepAbove, meshGround, summitStones, terrainSegments, turn } from "../garden-of-god.js";
 
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
 
@@ -182,7 +182,7 @@ function circlet({ points = 7, tall = 0.12, r = 0.13 } = {}) {
 export function create(ctx) {
   const phone = Boolean(ctx.mobile);
   const low = ctx.quality === "low";
-  const SEGS = phone ? 120 : low ? 170 : 280;
+  const SEGS = terrainSegments(ctx);
   const ground = meshGround(SEGS);
   const crestAt = crestGround(SEGS);
   const yTop = crestAt(C.x, C.y);
@@ -250,7 +250,8 @@ export function create(ctx) {
         .replace("#include <begin_vertex>", "#include <begin_vertex>\nvStone = stone;");
       shader.fragmentShader = shader.fragmentShader
         .replace("#include <common>", "#include <common>\nvarying float vStone;\nuniform float uOut[24];")
-        .replace("totalEmissiveRadiance = heat * h * 2.4;", "totalEmissiveRadiance = heat * h * 2.4 * (1.0 - uOut[int(vStone + 0.5)]);");
+        .replace(FIRE_EMISSIVE, FIRE_EMISSIVE.replace(";", " * (1.0 - uOut[int(vStone + 0.5)]);"));
+      if (!shader.fragmentShader.includes("uOut[int(vStone")) console.warn("castout: the stones-of-fire emissive line was not found; the stones will not go out one by one");
     };
     mat.customProgramCacheKey = () => "stones-of-fire-inner-put-out";
   }

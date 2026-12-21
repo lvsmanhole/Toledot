@@ -26,7 +26,7 @@ import { anointedCherub } from "../../kit/cherub.js";
 import { cameraRig, glowSprite, lerp, pulse, sramp } from "../../kit/common.js";
 import { createLandscape } from "../../kit/landscape.js";
 import { rng } from "../../engine/noise.js";
-import { C, CREST, F, P0, RS, RW, beatLight, createCrest, crestGround, gardenOfGod, keepAbove, meshGround, summitStones, turn } from "../garden-of-god.js";
+import { C, CREST, F, P0, RS, RW, beatLight, createCrest, crestGround, gardenOfGod, keepAbove, meshGround, summitStones, terrainSegments, turn } from "../garden-of-god.js";
 
 // the summit, the ring of the stones of fire, the crest and where he stood are the covering scene's (shared
 // through ../garden-of-god.js)
@@ -103,8 +103,8 @@ function motes(count, seed) {
 export function create(ctx) {
   const phone = Boolean(ctx.mobile);
   const low = ctx.quality === "low";
-  const ground = meshGround(phone ? 120 : low ? 170 : 280);
-  const crestAt = crestGround(phone ? 120 : low ? 170 : 280);
+  const ground = meshGround(terrainSegments(ctx));
+  const crestAt = crestGround(terrainSegments(ctx));
   const y0 = ground(P0.x, P0.y);
   const yTop = crestAt(C.x, C.y);
 
@@ -176,7 +176,7 @@ export function create(ctx) {
   ].map(([a, p, r]) => [a, [p[0], p[2]], r]);
   const garden = gardenOfGod(L, ctx, { clear: [[C.x, C.y, 64]], sight });
   // the crest of the summit, where he will stand highest
-  const crest = createCrest(phone ? 120 : low ? 170 : 280, garden.terrain.material, { phone });
+  const crest = createCrest(terrainSegments(ctx), garden.terrain.material, { phone });
   L.add(crest.mesh);
 
   // ---- the stones of fire, the full ring, burning from within, as he left them

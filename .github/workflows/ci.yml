@@ -54,4 +54,4 @@ jobs:
         # SHIP=1: the Revelation's ship gate is on, so main cannot go green with a creature the user has not approved
         env:
           SHIP: "1"
-        run: node --test site/timeline/tests/layout.test.mjs journey/tests/story.test.mjs journey/tests/revelation.test.mjs journey/tests/creatures.test.mjs journey/tests/eyes.test.mjs journey/tests/audio.test.mjs journey/tests/scene-cast.test.mjs
+        run: node --test site/timeline/tests/layout.test.mjs journey/tests/story.test.mjs journey/tests/revelation.test.mjs journey/tests/creatures.test.mjs journey/tests/eyes.test.mjs journey/tests/audio.test.mjs journey/tests/scene-cast.test.mjs journey/tests/cherub.test.mjs journey/tests/cherub-kit.test.mjs journey/tests/mountain.test.mjs
