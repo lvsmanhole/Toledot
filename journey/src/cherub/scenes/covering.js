@@ -90,30 +90,36 @@ export function create(ctx) {
     const dir = turn(F, a);
     return [u, [P0.x + dir.x * d, y0 + lift, P0.y + dir.y * d], [P0.x, y0 + look, P0.y], fov];
   };
+  // close views of his head (at 10.7): a little below it, looking lower, so it stands above the words
+  const face = (u, a, d, look = 9.1) => view(u, a, d * far, 10.4, look, 34);
   const hill = (u, a, d, lift, look, fov) => {
     const dir = turn(F, a);
     return [u, [C.x + dir.x * d, yC + lift, C.y + dir.y * d], [C.x, yC + look, C.y], fov];
   };
   // the following view in the walk: outside the ring, a little ahead of him, above
   const follower = (a, y, out = new THREE.Vector3()) => {
-    const ca = a + 0.45;
-    const cx = C.x + Math.cos(ca) * 52;
-    const cz = C.y + Math.sin(ca) * 52;
+    const ca = a + 0.4;
+    const cx = C.x + Math.cos(ca) * 60;
+    const cz = C.y + Math.sin(ca) * 60;
     return out.set(cx, Math.max(ground(cx, cz) + 3, y + 12), cz);
   };
   const end = follower(A0 + Math.PI * 2, y0);
-  const walkEnd = [W1, [end.x, end.y, end.z], [P0.x, y0 + 1, P0.y], 46];
+  const below = phone ? -7 : -3.5; // (a phone's caption is taller: he stands higher above it)
+  const walkEnd = [W1, [end.x, end.y, end.z], [P0.x, y0 + below, P0.y], 46];
   // his head is at about 10.5 above his feet, the breastplate at 6.6, the up wings reach to 14.7
   const keys = [
-    // perfect in beauty: a slow orbit, rising, to his head at three-quarter
-    view(0, -0.8, 38, 6.5, 5.2, 45),
-    view(2.6, -0.5, 32, 7, 5.4, 44),
-    view(5.2, -0.05, 22 * far, 8, 6.2, 42),
-    view(7.2, -0.35, 13 * far, 9.2, 7.6, 38),
-    // between the words, his head close, from a little below and on the side away from the sun: the man
-    // before, the ox on the left side
-    view(8.1, -0.72, 9.5 * far, 10.6, 10.0, 30),
-    view(8.9, -0.78, 9.7 * far, 10.6, 10.0, 30),
+    // perfect in beauty: from afar, then once round him close, past all four faces (Ezekiel 1:10), his head
+    // in the upper part of the frame and the words below it: the man and the lion on his right, the lion,
+    // the eagle behind, the ox on his left, and between the words the man and the ox, close
+    view(0, -0.5, 38, 6.5, 5.2, 45),
+    face(2.2, 0.75, 10.5),
+    face(3.5, 1.57, 10),
+    face(4.5, 2.2, 10.5),
+    face(5.4, 2.9, 11), // (between the up wings, which hide the head from farther round)
+    face(6.3, 3.9, 10.5),
+    face(7.2, 4.71, 10),
+    face(8.2, 5.53, 9.6, 10.1),
+    face(8.9, 5.63, 9.8, 10.1),
     // the anointed cherub that covereth: beneath the wings as they open over the view
     ...(phone
       ? [view(10.6, 0.24, 10.5, 3.6, 11.5, 60), view(12.6, 0.06, 8.6, 2.4, 13.4, 64), view(14.6, -0.02, 8.3, 2.2, 13.6, 64)]
@@ -153,7 +159,7 @@ export function create(ctx) {
     [[C.x, C.y], keys.find((k) => k[0] === 17)[1], 20],
     [[P0.x, P0.y], keys[keys.length - 1][1], 12],
   ].map(([a, p, r]) => [a, [p[0], p[2]], r]);
-  const garden = gardenOfGod(L, ctx, { clear: [[C.x, C.y, 46]], sight });
+  const garden = gardenOfGod(L, ctx, { clear: [[C.x, C.y, 64]], sight }); // (the walk's view goes round at 60)
 
   // the stones of fire, a full ring on the summit (Ezekiel 28:14), burning from within
   const fireStones = createStonesOfFire({ center: C, radius: RS, count: COUNT, inner: true });
@@ -258,7 +264,7 @@ export function create(ctx) {
     const follow = sramp(rel, 18.4, 20.4) * (1 - sramp(rel, 25.0, 27.4));
     if (follow > 0) {
       follower(me.a, me.y, walkPos);
-      walkLook.set(me.x, me.y + 1, me.z);
+      walkLook.set(me.x, me.y + below, me.z); // (below his feet: he stands above the words)
       camPos.lerp(walkPos, follow);
       camLook.lerp(walkLook, follow);
       camera.position.copy(camPos);
@@ -290,7 +296,7 @@ export function create(ctx) {
     wingMat.roughness = Math.min(1, wingMat.roughness + 0.08 + 0.14 * open);
     wingMat.emissiveIntensity *= 1 - 0.5 * close;
     // and the sun on the gold is held down a little, so it reads as gold, not white
-    wingMat.color.multiplyScalar(0.85);
+    wingMat.color.multiplyScalar(0.85 * (1 - 0.25 * toSun));
     state.atmosphere.sun.intensity *= lerp(0.8, 0.5, soft) * (1 - 0.5 * toSun);
     cherub.light.intensity *= 1 - 0.55 * close;
 
@@ -335,9 +341,9 @@ export function create(ctx) {
 
     return {
       grade: {
-        bloom: lerp(0.16, 0.08, Math.max(close, open)) + 0.05 * m * (1 - still),
+        bloom: (lerp(0.16, 0.08, Math.max(close, open)) + 0.05 * m * (1 - still)) * (1 - 0.5 * toSun),
         threshold: lerp(1.2, 1.35, Math.max(close, open)),
-        exposure: 1.0 + 0.05 * m,
+        exposure: (1.0 + 0.05 * m) * (1 - 0.1 * toSun),
       },
     };
   });
