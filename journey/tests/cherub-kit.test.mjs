@@ -119,10 +119,28 @@ test("laid on the ground, he lies low and the nine fall about his midst on the g
     z += p.z / 9;
   }
   assert.ok(z < -1.5, `about his midst, not his feet (${z.toFixed(2)})`);
-  // standing (lie 0) is as it was
+});
+
+// a digest of the cherub's world matrices and materials, burning, taken at dc6e598 before lie and embers
+// were added
+const BURN_DIGEST = 93.032714959;
+const digest = (group) => {
+  group.updateMatrixWorld(true);
+  let a = 0;
+  let n = 0;
+  group.traverse((o) => {
+    o.matrixWorld.elements.forEach((e) => { a += e * ((n++ % 97) + 1) * 1e-3; });
+    for (const m of [].concat(o.material ?? [])) a += (m.color?.getHex() ?? 0) * 1e-9 + (m.emissive?.getHex() ?? 0) * 1e-9 + (m.emissiveIntensity ?? 0) + (m.roughness ?? 0) + (m.metalness ?? 0);
+  });
+  return a;
+};
+
+test("standing (lie 0, the default) he is as he was before he could be laid down", () => {
+  const s = { ...STATE, burn: 0.5 };
   const d = anointedCherub();
-  d.set({ ...STATE, burn: 0.5 });
+  d.set(s);
+  assert.ok(Math.abs(digest(d.group) - BURN_DIGEST) < 1e-6, `default: ${digest(d.group).toFixed(9)}`);
   const e = anointedCherub();
-  e.set({ ...STATE, burn: 0.5, lie: 0 });
-  assert.deepEqual(snapshot(e.group), snapshot(d.group));
+  e.set({ ...s, lie: 0 });
+  assert.ok(Math.abs(digest(e.group) - BURN_DIGEST) < 1e-6, `lie 0: ${digest(e.group).toFixed(9)}`);
 });

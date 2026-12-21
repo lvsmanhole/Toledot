@@ -54,7 +54,7 @@ const T1 = 6.65; // under the mist (and the cut at CUT1)
 const struck = (rel) => pulse(rel, 0.35, 1.45, 2.6, 4.4); // the light from above
 const flash = (rel) => pulse(rel, 1.4, 1.62, 1.75, 2.3);
 const prideAt = (rel) => 1 - sramp(rel, 0.9, 1.9); // his harsh brightness put out
-const fallPose = (rel) => sramp(rel, T0, 4.6);
+const fallPose = (rel) => sramp(rel, T0, 3.5);
 
 // ---- the summit: the stones go out one by one, from where he stood round both ways to the far side
 const OUT0 = 7.55;
@@ -72,8 +72,8 @@ export function fallPath(yTop) {
   const at = (k, y) => new THREE.Vector3(C.x + D.x * k, y, C.y + D.y * k);
   const curve = new THREE.CatmullRomCurve3([
     at(0, yTop + MID),
-    at(12, yTop + MID + 9),
-    at(34, yTop + MID + 7),
+    at(12, yTop + MID + 4),
+    at(34, yTop + MID - 1),
     at(70, 4),
     at(140, -92),
     at(235, -262),
@@ -164,15 +164,15 @@ function embers(count, seed) {
 }
 
 // a circlet of gold with low points, to sit on a figure's head covering (figure space, 1.75 tall)
-function circlet({ points = 7, tall = 0.065, r = 0.118 } = {}) {
+function circlet({ points = 7, tall = 0.12, r = 0.13 } = {}) {
   const parts = [];
-  const ring = new THREE.TorusGeometry(r, 0.016, 4, 18);
+  const ring = new THREE.TorusGeometry(r, 0.026, 4, 18);
   ring.rotateX(Math.PI / 2);
   ring.translate(0, 1.7, 0);
   parts.push(ring);
   for (let i = 0; i < points; i++) {
     const a = (i / points) * Math.PI * 2;
-    const c = new THREE.ConeGeometry(0.02, tall, 4);
+    const c = new THREE.ConeGeometry(0.032, tall, 4);
     c.translate(Math.sin(a) * r, 1.7 + tall / 2 + 0.01, Math.cos(a) * r);
     parts.push(c);
   }
@@ -336,7 +336,7 @@ export function create(ctx) {
       p.setXYZ(i, x * n, y * (0.75 + 0.45 * fbm2(x * 3.3, z * 3.3 + 7, 2, 4) + 0.25), z * n);
     }
     g.computeVertexNormals();
-    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x4f4c49, roughness: 1, metalness: 0, emissive: 0xff8a3a, emissiveMap: emberSpecks(), emissiveIntensity: 0 }));
+    const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: 0x4a4744, roughness: 1, metalness: 0, emissive: 0xff8a3a, emissiveMap: emberSpecks(), emissiveIntensity: 0 }));
     m.position.set(G.x, yG - 0.25, G.y);
     m.rotation.y = layYaw;
     return m;
@@ -399,21 +399,37 @@ export function create(ctx) {
       kings.push({ a, r: rr, k: KS * (0.94 + rk() * 0.12), turn: (rk() - 0.5) * 0.25, delay: rk() * 1.6, robe: Math.floor(rk() * 3) });
     }
   }
-  const crownMat = new THREE.MeshStandardMaterial({ color: 0xd6a648, metalness: 1, roughness: 0.32, envMapIntensity: 1 });
-  // (the person material takes each one's colours from where he stands; the kings move, so here each
-  // keeps his own from a seed of his own)
-  const robes = [0x6e1c14, 0x1f2c4e, 0x7a6a4e].map((c) => {
-    const m = personMaterial({ robe: c });
+  // gold that catches what light there is, so the circlets read at a distance and in the dusk
+  const crownMat = new THREE.MeshStandardMaterial({ color: 0xe0b050, metalness: 0.85, roughness: 0.3, envMapIntensity: 1.2, emissive: 0x6a4410, emissiveIntensity: 0.55 });
+  // the kings' cloth: crowned, bareheaded, so their hair (dark, a few grey) shows where the head covering
+  // would be, and the face and beard under it; and (the person material takes each one's colours from
+  // where he stands, and the kings move) each keeps his own colours from a seed of his own
+  const kingMaterial = (robe, instanced) => {
+    const m = personMaterial({ robe });
     const prior = m.onBeforeCompile;
     m.onBeforeCompile = (shader, renderer) => {
       prior(shader, renderer);
-      shader.vertexShader = shader.vertexShader
-        .replace("attribute float part;", "attribute float part;\nattribute float aKing;")
-        .replace("seed = fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453);", "seed = aKing;");
+      if (instanced) {
+        shader.vertexShader = shader.vertexShader
+          .replace("attribute float part;", "attribute float part;\nattribute float aKing;")
+          .replace("seed = fract(sin(dot(instanceMatrix[3].xz, vec2(12.9898, 78.233))) * 43758.5453);", "seed = aKing;");
+      }
+      shader.fragmentShader = shader.fragmentShader
+        .replace("vec3 col = robeC;", "vec3 col = robeC;\n        vec3 hairC = mix(vec3(0.06, 0.045, 0.035), vec3(0.3, 0.28, 0.26), step(0.8, fract(vSeed * 9.1)));")
+        .replace("else if (pid == 3.0) col =", "else if (pid == 3.0) col = hairC; else if (pid == -3.0) col =");
     };
-    m.customProgramCacheKey = () => "person-kings";
+    m.customProgramCacheKey = () => (instanced ? "person-kings" : "person-king");
     return m;
-  });
+  };
+  const robes = [0x6e1c14, 0x1f2c4e, 0x7a6a4e].map((c) => kingMaterial(c, true));
+  // a simple beard for each (the crowd figures are too coarse to carry one)
+  const beardGeo = (() => {
+    const g = new THREE.SphereGeometry(0.078, 10, 6, 0, Math.PI * 2, Math.PI * 0.45, Math.PI * 0.55);
+    g.scale(1, 1.3, 0.9);
+    g.translate(0, 1.6, 0.04);
+    return g;
+  })();
+  const beardMat = new THREE.MeshStandardMaterial({ color: 0x1e1610, roughness: 0.9 });
   const kingGeo = robedGeometry(1.75, { detail: "low" });
   const kingMeshes = robes.map((m, j) => {
     const n = kings.filter((k) => k.robe === j).length;
@@ -429,11 +445,15 @@ export function create(ctx) {
   crowns.frustumCulled = false;
   crowns.userData.noShadow = true;
   L.add(crowns);
+  const beards = new THREE.InstancedMesh(beardGeo, beardMat, kings.length);
+  beards.frustumCulled = false;
+  beards.userData.noShadow = true;
+  L.add(beards);
   // the king of Tyre: nearest of all, in his purple, the echo of the one he looks on
   // (he stands apart from the ranks, on the near side of him, toward the mountain)
   const TYRE = { a: Math.PI - 0.35, r: 13 };
-  const tyre = figure(1.75, { robe: 0x6a1a5e });
-  tyre.add(new THREE.Mesh(circlet({ points: 9, tall: 0.1, r: 0.12 }), crownMat));
+  const tyre = figure(1.75, { material: kingMaterial(0x6a1a5e, false) });
+  tyre.add(new THREE.Mesh(circlet({ points: 9, tall: 0.16, r: 0.132 }), crownMat));
   tyre.scale.setScalar(KS * 1.02);
   L.add(tyre);
 
@@ -459,9 +479,11 @@ export function create(ctx) {
       m4.compose(vP, q, vS.setScalar(k.k));
       kingMeshes[k.robe].setMatrixAt(counts[k.robe]++, m4);
       crowns.setMatrixAt(i, m4);
+      beards.setMatrixAt(i, m4);
     });
     for (const m of kingMeshes) m.instanceMatrix.needsUpdate = true;
     crowns.instanceMatrix.needsUpdate = true;
+    beards.instanceMatrix.needsUpdate = true;
     const w = sramp(rel, 30.6, 35.6);
     kingAt(TYRE.a, TYRE.r + 11 * w, tyre.position);
     tyre.position.y = plainAt(tyre.position.x, tyre.position.z) - 0.05;
@@ -479,7 +501,7 @@ export function create(ctx) {
   const fallKeys = [
     [0, [C.x - D.x * 80 + S.x * 30, yTop + 6, C.y - D.y * 80 + S.y * 30]],
     [T0, [C.x - D.x * 70 + S.x * 26, yTop + 7, C.y - D.y * 70 + S.y * 26]],
-    off(3.0, -34, 40, 10),
+    off(3.0, -6, 50, 8), // (from his side, so he is seen tipping back and going down)
     off(4.3, 18, 46, 16),
     off(5.6, 26, 44, 22),
     off(CUT1, 22, 36, 62),
@@ -497,7 +519,17 @@ export function create(ctx) {
   // the plain: keys in the plain's own frame (a out along D from him, b across, y up), looking past him so
   // he lies below the words
   // (a phone's frame is narrow: further back, but less to the side)
-  const pk = (u, a, b, y, la, lb, ly, fov) => [u, W(a * pd, b * (phone ? 0.5 : 1), y * pd).toArray(), W(la, lb, ly + (phone ? 6 : 0)).toArray(), fov];
+  const pk = (u, a, b, y, la, lb, ly, fov, phoneLy = ly + 6) => [u, W(a * pd, b * (phone ? 0.5 : 1), y * pd).toArray(), W(la, lb, phone ? phoneLy : ly).toArray(), fov];
+  // a key that looks along the line to him, with him `below` degrees under the middle of the frame
+  const aim = (u, a, b, y, below, fov = 46) => {
+    const cam = W(a * pd, b * (phone ? 0.5 : 1), y * pd);
+    const to = W(0, 0, 1);
+    const dx = to.x - cam.x;
+    const dz = to.z - cam.z;
+    const dh = Math.hypot(dx, dz);
+    const pitch = Math.atan2(to.y - cam.y, dh) + THREE.MathUtils.degToRad(below + (phone ? 3 : 0));
+    return [u, cam.toArray(), [cam.x + (dx / dh) * 45, cam.y + 45 * Math.tan(pitch), cam.z + (dz / dh) * 45], fov];
+  };
   const plainRig = cameraRig([
     // cast to the ground: near him, from the kings' side, the mountain beyond
     pk(CUT2, 17, -12, 12, -30, 4, 7, 46),
@@ -512,8 +544,10 @@ export function create(ctx) {
     pk(20.6, -34, -6, 13, 30, -4, 10, 46),
     pk(23.4, -32, -7, 12.5, 30, -4, 9.5, 46),
     // to ashes: nearer him
-    pk(25.6, -24, 5, 13, 30, 0, 6.5, 46),
-    pk(28.0, -23, -1, 12.5, 30, 0, 6.5, 46),
+    // to ashes: nearer him, from off the king of Tyre's line, aimed so the heap is in the lower middle
+    aim(25.6, -18, -11, 10.5, 12),
+    aim(26.8, -17.5, -12, 10.2, 12),
+    aim(28.0, -17, -13, 10, 12),
     // astonished: back and up, the kings drawing away from him into the dusk
     pk(30.5, -52, -8, 22, 60, 0, 19, 50),
     pk(36, -66, -11, 28, 60, 0, 23, 50),
@@ -627,7 +661,7 @@ export function create(ctx) {
       const p = path(rel);
       midUp.set(0, MID, 0).applyQuaternion(qFall);
       cherub.group.position.copy(p).sub(midUp);
-      wingsUp.forEach((w, i) => { w.rotation.z += (i ? -1 : 1) * 0.32 * fp; });
+      wingsUp.forEach((w, i) => { w.rotation.z += (i ? -1 : 1) * -0.3 * fp; }); // (borne up by nothing: the great wings fall slack)
       wingsCover.forEach((w, i) => { w.rotation.z += (i ? -1 : 1) * -0.22 * fp; });
       cherub.light.intensity *= 1 - 0.5 * fp;
       cherub.light.position.set(0, 4.6, 7.5); // (the kit's place for it)
@@ -642,7 +676,7 @@ export function create(ctx) {
       for (const g of gems) {
         g.position.sub(MIDST).multiplyScalar(1 + 0.9 * fall).add(MIDST);
         g.position.y = lerp(g.position.y, 0.05, fall);
-        g.scale.setScalar(1 + 0.6 * fall);
+        g.scale.setScalar(1 + 1.4 * fall);
       }
     }
     // the gold not mirroring the sky in the fall's glare
@@ -668,7 +702,7 @@ export function create(ctx) {
     radiance.scale.setScalar(26 + 10 * fireAmt);
     radiance.visible = radiance.material.opacity > 0.005;
     heapLight.position.set(G.x, yG + 3, G.y);
-    heapLight.intensity = onPlain ? 28 * fireAmt + 14 * glowIn * ash : 0;
+    heapLight.intensity = onPlain ? 28 * fireAmt : 0;
     heapLight.visible = heapLight.intensity > 0.01;
     eu.uT.value = T;
     eu.uAmount.value = onPlain ? clamp01(1.4 * fireAmt + 0.9 * ash * (1 - 0.7 * sramp(rel, 30, 36))) : 0;
@@ -687,12 +721,13 @@ export function create(ctx) {
     const mound = sramp(rel, 25.2, 28.4);
     heap.visible = onPlain && mound > 0.002;
     heap.scale.set(3.4 * (0.6 + 0.4 * mound), 1.35 * mound, MID * 1.25 * (0.75 + 0.25 * mound));
-    heap.material.emissiveIntensity = 0.5 * pulse(rel, 25.5, 27, 28.5, 35) + 0.1 * mound;
+    heap.material.emissiveIntensity = 0.2 * pulse(rel, 25.5, 27, 28.5, 35) + 0.05 * mound;
 
     // ---- the plain and the kings
     plain.visible = onPlain;
     for (const m of kingMeshes) m.visible = onPlain;
     crowns.visible = onPlain;
+    beards.visible = onPlain;
     tyre.visible = onPlain;
     if (onPlain) {
       const w = placeKings(rel);
