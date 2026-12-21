@@ -116,8 +116,15 @@ body { overscroll-behavior-y: none; -webkit-tap-highlight-color: transparent; }
   margin: 0; font: italic 400 clamp(22px, 2.6vw, 38px)/1.32 var(--font-display);
   text-wrap: balance; text-shadow: 0 2px 24px #000000d0, 0 0 2px #000000a0;
 }
+.caption.cap-his .text { color: #e8b48a; text-shadow: 0 2px 24px #000000d0, 0 0 18px #c8501e50; }
 .caption .ref {
   margin: 20px 0 0; font: 500 10.5px/1 var(--font-ui); letter-spacing: 0.34em; text-transform: uppercase; color: var(--ivory-soft);
+}
+/* the cherub page sets its words over bright gold: the reference line gets a dark ground of its own */
+.page-cherub .caption .ref {
+  display: table; margin-left: auto; margin-right: auto; padding: 5px 12px 4px;
+  background: radial-gradient(closest-side, #0b0704c0, #0b070488 70%, #0b070400);
+  text-shadow: 0 0 4px #000, 0 0 10px #000000c0;
 }
 .caption .note {
   margin: 18px auto 0; max-width: 34rem; font: italic 400 clamp(17px, 1.6vw, 22px)/1.4 var(--font-display); color: var(--ivory-soft);
@@ -177,6 +184,8 @@ body { overscroll-behavior-y: none; -webkit-tap-highlight-color: transparent; }
   .mark-sub, .bar-link { display: none; }
   .rail { display: none; }
   .bar { padding: 16px; }
+  body:has(.chronicle) .end { bottom: calc(132px + env(safe-area-inset-bottom)); }
+  body:has(.chronicle) .end-actions { gap: 10px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

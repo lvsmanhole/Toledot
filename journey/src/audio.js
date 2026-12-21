@@ -2,11 +2,41 @@
 // wind, running water, birdsong, and fire; for the Revelation, a voice as of a trumpet, the sound of many
 // waters, and thunder. Scenes set target levels 0..1 each frame; the mixer glides.
 
-export const LAYERS = ["drone", "shimmer", "wind", "water", "birds", "fire", "trumpet", "waters", "thunder"];
+export const LAYERS = ["drone", "shimmer", "wind", "water", "birds", "fire", "trumpet", "waters", "thunder", "pipes"];
 
 /** Thunder is struck, not held: each rise of its level above one half is one clap (seven rises, seven thunders). */
 export function thunderClaps(prev, next) {
   return prev <= 0.5 && next > 0.5 ? 1 : 0;
+}
+
+// The tabrets and pipes: a frame drum on every beat under a breathy double-reed tune, 8 bars of 4 beats.
+const BPM = 84;
+export const BEAT = 60 / BPM;
+const BARS = 8;
+const BEATS = BARS * 4;
+// D Dorian, as semitones above D4: [semitones, beats held], four phrases of 8 beats.
+const TUNE = [
+  [0, 2], [3, 1], [5, 1], [7, 2], [5, 1], [3, 1],
+  [3, 2], [5, 1], [7, 1], [10, 2], [7, 1], [5, 1],
+  [12, 2], [10, 1], [7, 1], [5, 2], [7, 1], [10, 1],
+  [12, 1], [10, 1], [7, 2], [5, 1], [3, 1], [0, 2],
+];
+// the note that begins on each of the 32 beats, if any
+const BEAT_NOTES = new Array(BEATS).fill(null);
+{
+  let at = 0;
+  for (const n of TUNE) { BEAT_NOTES[at] = n; at += n[1]; }
+}
+
+/** The drum's light: a pulse on every beat, the first of each bar stronger, 0..1, scaled by level. Pure; works with sound off. */
+export function music(time, level) {
+  const l = Math.max(0, Math.min(1, level || 0));
+  if (l === 0 || !Number.isFinite(time)) return 0;
+  const beats = time / BEAT;
+  const beat = Math.floor(beats);
+  const phase = (beats - beat) * BEAT; // seconds since the stroke
+  const accent = ((beat % 4) + 4) % 4 === 0 ? 1 : 0.7;
+  return l * accent * Math.exp(-phase * 7);
 }
 
 function noiseBuffer(ctx, seconds = 4) {
@@ -220,6 +250,17 @@ export class Ambience {
       this.thunderOut.gain.value = 1;
       this.thunderNoise = noise;
     }
+    // tabrets and pipes: notes and drum strokes are scheduled a beat ahead (see update); the layer gain stays open
+    {
+      this.pipesOut = layer("pipes");
+      const room = ctx.createBiquadFilter();
+      room.type = "lowpass";
+      room.frequency.value = 2600;
+      room.connect(this.pipesOut);
+      this.pipesBus = room;
+      this.nextBeatTime = 0;
+      this.beatIndex = 0;
+    }
     this.birdsOut = layer("birds");
     this.nextChirp = 0;
     this.nextCrackle = 0;
@@ -245,6 +286,80 @@ export class Ambience {
     o.connect(g).connect(pan).connect(this.birdsOut);
     o.start(t);
     o.stop(t + notes * 0.11 + 0.1);
+  }
+
+  /** One frame-drum stroke: a soft sine thump that falls in pitch, with a brief skin-rub of filtered noise. */
+  tabret(t, accent) {
+    const { ctx } = this;
+    const o = ctx.createOscillator();
+    o.frequency.setValueAtTime(150, t);
+    o.frequency.exponentialRampToValueAtTime(70, t + 0.12);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0, t);
+    g.gain.linearRampToValueAtTime(0.5 * accent, t + 0.008);
+    g.gain.setTargetAtTime(0, t + 0.01, 0.09);
+    o.connect(g).connect(this.pipesOut);
+    o.start(t);
+    o.stop(t + 0.7);
+    const src = ctx.createBufferSource();
+    src.buffer = this.thunderNoise;
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.value = 900;
+    bp.Q.value = 0.8;
+    const ng = ctx.createGain();
+    ng.gain.setValueAtTime(0.12 * accent, t);
+    ng.gain.setTargetAtTime(0, t, 0.025);
+    src.connect(bp).connect(ng).connect(this.pipesOut);
+    src.start(t, Math.random() * 2);
+    src.stop(t + 0.3);
+  }
+
+  /** One double-reed note: two slightly detuned reeds through a bandpass, with a little breath and a swell. */
+  pipe(t, semis, beats) {
+    const { ctx } = this;
+    const f = 293.66 * Math.pow(2, semis / 12);
+    const dur = beats * BEAT;
+    const out = ctx.createGain();
+    out.gain.setValueAtTime(0, t);
+    out.gain.linearRampToValueAtTime(0.09, t + 0.07);
+    out.gain.setTargetAtTime(0.07, t + 0.1, 0.2);
+    out.gain.setTargetAtTime(0, t + dur * 0.92, 0.07);
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.value = f * 3;
+    bp.Q.value = 1.4;
+    bp.connect(out).connect(this.pipesBus);
+    const end = t + dur + 0.5;
+    for (const [detune, type] of [[-6, "sawtooth"], [6, "square"]]) {
+      const o = ctx.createOscillator();
+      o.type = type;
+      o.frequency.value = f;
+      o.detune.value = detune;
+      const vib = ctx.createOscillator();
+      vib.frequency.value = 5;
+      const vg = ctx.createGain();
+      vg.gain.value = 3;
+      vib.connect(vg).connect(o.detune);
+      const g = ctx.createGain();
+      g.gain.value = type === "square" ? 0.25 : 0.5;
+      o.connect(g).connect(bp);
+      o.start(t);
+      vib.start(t);
+      o.stop(end);
+      vib.stop(end);
+    }
+    const breath = ctx.createBufferSource();
+    breath.buffer = this.thunderNoise;
+    const bg = ctx.createGain();
+    bg.gain.value = 0.05;
+    const hp = ctx.createBiquadFilter();
+    hp.type = "bandpass";
+    hp.frequency.value = f * 4;
+    hp.Q.value = 1;
+    breath.connect(hp).connect(bg).connect(bp);
+    breath.start(t, Math.random() * 2);
+    breath.stop(end);
   }
 
   clap(t, strength) {
@@ -278,6 +393,20 @@ export class Ambience {
         this.levels[name] = v;
         this.gains[name].gain.setTargetAtTime(v * v, now, 0.6);
       }
+    }
+    if (this.levels.pipes > 0.05) {
+      if (this.nextBeatTime < now) this.nextBeatTime = now + 0.05; // first beat, or back from a pause
+      while (this.nextBeatTime < now + BEAT) {
+        const i = this.beatIndex % BEATS;
+        this.tabret(this.nextBeatTime, i % 4 === 0 ? 1 : 0.7);
+        const note = BEAT_NOTES[i];
+        if (note) this.pipe(this.nextBeatTime, note[0], note[1]);
+        this.beatIndex = i + 1;
+        this.nextBeatTime += BEAT;
+      }
+    } else {
+      this.nextBeatTime = 0;
+      this.beatIndex = 0;
     }
     if (this.levels.birds > 0.05 && now > this.nextChirp) {
       this.chirp(now + 0.05);

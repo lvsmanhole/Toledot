@@ -6,10 +6,11 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { BOOK_CODES, refsOf } from "../tests/kjv-refs.mjs";
 import { CAPTIONS } from "../src/story.js";
 import { CAPTIONS as REVELATION } from "../src/revelation/story.js";
+import { CAPTIONS as CHERUB } from "../src/cherub/story.js";
 
 const vpl = process.argv[2];
 if (!vpl) throw new Error("usage: node scripts/kjv-fixture.mjs <eng-kjv_vpl.txt>");
-const want = new Set([...CAPTIONS, ...REVELATION].filter((c) => c.ref).flatMap((c) => refsOf(c.ref)));
+const want = new Set([...CAPTIONS, ...REVELATION, ...CHERUB].filter((c) => c.ref).flatMap((c) => refsOf(c.ref)));
 const out = {};
 for (const line of readFileSync(vpl, "utf8").split(/\r?\n/)) {
   const m = line.match(/^(\S+) (\d+:\d+) (.*)$/);

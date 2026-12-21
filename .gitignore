@@ -12,6 +12,7 @@ site/data/
 .gstack/
 site/index.html
 site/revelation/
+site/cherub/
 site/assets/
 site/lib/
 site/_headers

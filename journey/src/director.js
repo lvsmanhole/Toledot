@@ -49,7 +49,7 @@ export function runDirector(opts) {
   function buildCaptions(container) {
     return CAPTIONS.map((c) => {
       const el = document.createElement("article");
-      el.className = `caption ${c.style}${c.fracture ? " fracture" : ""}`;
+      el.className = `caption ${c.style}${c.voice === "his" ? " cap-his" : ""}${c.fracture ? " fracture" : ""}`;
       if (c.kicker) el.append(Object.assign(document.createElement("p"), { className: "kicker", textContent: c.kicker }));
       el.append(Object.assign(document.createElement(c.style === "title" ? "h2" : "blockquote"), { className: "text", textContent: c.text }));
       if (c.fracture) {
