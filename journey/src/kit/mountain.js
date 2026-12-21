@@ -235,7 +235,8 @@ export function createJewels(low, random) {
 // ember-orange to white-hot, flickering with uniforms.uTime (a scene holds it at 0 for reduced motion);
 // uniforms.uHeat scales the fire.
 function innerFireMaterial() {
-  const uniforms = { uTime: { value: 0 }, uHeat: { value: 1 } };
+  // uFlare (x, z, radius, amount): a stone burns brighter where something passes near it (0 = none)
+  const uniforms = { uTime: { value: 0 }, uHeat: { value: 1 }, uFlare: { value: new THREE.Vector4(0, 0, 1, 0) } };
   const mat = new THREE.MeshStandardMaterial({ color: 0x17100c, roughness: 0.85, metalness: 0, emissive: 0xffffff, emissiveIntensity: 1 });
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -243,7 +244,7 @@ function innerFireMaterial() {
       .replace("#include <common>", "#include <common>\nvarying vec3 vFire;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvFire = position;");
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", `#include <common>\nvarying vec3 vFire;\nuniform float uTime, uHeat;\n${NOISE}`)
+      .replace("#include <common>", `#include <common>\nvarying vec3 vFire;\nuniform float uTime, uHeat;\nuniform vec4 uFlare;\n${NOISE}`)
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
         {
           vec3 p = vFire * 1.7;
@@ -252,6 +253,8 @@ function innerFireMaterial() {
           vein = max(vein, 0.06 + 0.06 * n); // and a faint heat through the stone
           float flick = 0.85 + 0.15 * sin(uTime * 3.1 + vFire.x * 2.0 + vFire.z * 1.3) * sin(uTime * 1.7 + vFire.y * 3.0);
           float h = vein * flick * uHeat;
+          float fd = length(vFire.xz - uFlare.xy) / uFlare.z;
+          h *= 1.0 + uFlare.w * exp(-fd * fd);
           vec3 heat = mix(vec3(0.6, 0.08, 0.01), vec3(1.0, 0.42, 0.08), smoothstep(0.1, 0.6, h));
           heat = mix(heat, vec3(1.0, 0.86, 0.62), smoothstep(0.7, 1.0, h));
           totalEmissiveRadiance = heat * h * 2.4;
