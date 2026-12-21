@@ -79,6 +79,10 @@ export function create(ctx) {
   L.add(fireStones);
   const fireFire = fireStones.userData.uniforms;
   const fireLight = fireStones.userData.light;
+  // (the kit puts its light at the middle of the ring, at breast height: here he stands there, and it lit
+  // his covering wings from a hand's breadth as a white-hot column; it sits low among the stones behind
+  // him instead, so it warms the stones and his back, not his front)
+  fireLight.position.set(F.x - D.x * 8.5, height(F.x - D.x * 8.5, F.y - D.y * 8.5) + 1.2, F.y - D.y * 8.5);
   // each stone of fire in its own warm glow
   const embers = Array.from({ length: 12 }, (_, i) => {
     const a = (i / 12) * Math.PI * 2;
@@ -126,7 +130,7 @@ export function create(ctx) {
   const surface = [];
   const v = new THREE.Vector3();
   cherub.group.traverse((o) => {
-    if (!o.isMesh || !o.visible || o.material.isShaderMaterial) return;
+    if (!o.isMesh || o.isInstancedMesh || !o.visible || o.material.isShaderMaterial) return;
     const p = o.geometry.attributes.position;
     for (let i = 0; i < p.count; i += 3) surface.push(v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld).clone());
   });
@@ -238,12 +242,12 @@ export function create(ctx) {
     cherub.set({ show, time, glory, music: m, reducedMotion, pixelRatio });
     halo.material.opacity = show * (0.05 + 0.03 * glory + 0.12 * m);
     halo.scale.setScalar(30 * (1 + (reducedMotion ? 0 : 0.1 * m)));
-    formLight.intensity = 60 * g + show * (20 + 90 * m);
+    formLight.intensity = 60 * g + show * (8 + 30 * m); // once he is made, his gold is lit by the day
 
     // the stones of fire answer the beat
     fireFire.uHeat.value = 0.75 * (1 + 0.35 * m) + 0.15 * g;
     fireFire.uTime.value = reducedMotion ? 0 : time; // the flicker holds still with reduced motion
-    fireLight.intensity = 40 * (1 + 0.8 * m);
+    fireLight.intensity = 14 * (1 + 0.6 * m);
     for (const e of embers) e.material.opacity = 0.3 * (1 + 0.6 * m);
 
     // the ring on each stroke (none with reduced motion: the light alone carries the beat)
@@ -252,7 +256,7 @@ export function create(ctx) {
     ringMat.uniforms.uAmp.value = reducedMotion ? 0 : 0.55 * pipes * show;
     ring.visible = !reducedMotion && pipes > 0.01;
 
-    return { grade: { exposure: 1.0 + 0.05 * sramp(rel, 2, 7) + 0.06 * m, bloom: 0.24 + 0.14 * g + 0.1 * m } };
+    return { grade: { exposure: 1.0 + 0.05 * sramp(rel, 2, 7) + 0.06 * m, bloom: 0.24 + 0.14 * g + 0.1 * m, threshold: lerp(1.0, 1.25, show) } };
   });
   return L;
 }

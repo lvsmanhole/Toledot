@@ -505,15 +505,15 @@ const smooth = (x) => { const t = clamp01(x); return t * t * (3 - 2 * t); };
 // paler STONES of kit/mountain.js). kind: "cut" (faceted, transparent stones) or "cab" (a polished dome, for
 // the opaque onyx and jasper); band / mottle: vertex colours for those two.
 export const CHERUB_GEMS = [
-  { name: "sardius", color: [0.42, 0.012, 0.01], glow: 0.9, kind: "cut" },
+  { name: "sardius", color: [0.32, 0.004, 0.004], glow: 0.9, kind: "cut" },
   { name: "topaz", color: [0.9, 0.42, 0.015], glow: 0.4, kind: "cut" },
   { name: "diamond", color: [0.92, 0.94, 0.98], glow: 0.3, kind: "cut", diamond: true },
   { name: "beryl", color: [0.03, 0.4, 0.3], glow: 0.6, kind: "cut" },
   { name: "onyx", color: [0.02, 0.018, 0.018], glow: 0.0, kind: "cab", band: [0.92, 0.9, 0.86] },
   { name: "jasper", color: [0.38, 0.03, 0.02], glow: 0.12, kind: "cab", mottle: [0.06, 0.22, 0.07] },
-  { name: "sapphire", color: [0.012, 0.03, 0.55], glow: 0.9, kind: "cut" },
+  { name: "sapphire", color: [0.004, 0.012, 0.42], glow: 0.9, kind: "cut" },
   { name: "emerald", color: [0.004, 0.26, 0.045], glow: 0.75, kind: "cut" },
-  { name: "carbuncle", color: [0.85, 0.06, 0.015], glow: 1.6, kind: "cut" },
+  { name: "carbuncle", color: [0.62, 0.02, 0.003], glow: 1.5, kind: "cut" },
 ];
 
 // ---------------------------------------------------------------- engraved gold
@@ -564,7 +564,7 @@ function engraved(kind, params) {
   const material = new THREE.MeshStandardMaterial(params);
   const feather = kind === "feather";
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.uBump = { value: { robe: 0.005, plate: 0.004, feather: 0.003, plain: 0.002 }[kind] };
+    shader.uniforms.uBump = { value: { robe: 0.005, plate: 0.004, feather: 0.0015, plain: 0.002 }[kind] };
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>\nvarying vec3 vEng;${feather ? "\nattribute vec2 fuv;\nvarying vec2 vF;" : ""}`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>\nvEng = position;${feather ? "\nvF = fuv;" : ""}`);
@@ -788,10 +788,10 @@ function gemMaterial(gem, cab) {
   // the facets as sparkle and do not grey the colour
   const m = new THREE.MeshPhysicalMaterial({
     color: cab ? 0xffffff : color.clone().multiplyScalar(0.3), vertexColors: cab, metalness: 0, roughness: cab ? 0.12 : 0.02,
-    ior: gem.diamond ? 2.42 : 1.77, specularIntensity: 1, clearcoat: cab ? 1 : 0, clearcoatRoughness: 0.06,
-    envMapIntensity: cab ? 0.45 : 0.22, emissive: color.clone(), emissiveIntensity: gem.glow, flatShading: !cab, transparent: true,
+    ior: gem.diamond ? 2.42 : 1.77, specularIntensity: cab ? 0.6 : 0.3, clearcoat: cab ? 1 : 0, clearcoatRoughness: 0.06,
+    envMapIntensity: cab ? 0.4 : 0.1, emissive: color.clone(), emissiveIntensity: gem.glow, flatShading: !cab, transparent: true,
   });
-  if (gem.diamond) Object.assign(m, { color: new THREE.Color(0.6, 0.62, 0.66), iridescence: 1, iridescenceIOR: 2.0, iridescenceThicknessRange: [180, 820], envMapIntensity: 1.2 });
+  if (gem.diamond) Object.assign(m, { color: new THREE.Color(0.6, 0.62, 0.66), iridescence: 1, iridescenceIOR: 2.0, iridescenceThicknessRange: [180, 820], envMapIntensity: 1.2, specularIntensity: 1 });
   return m;
 }
 
@@ -833,13 +833,16 @@ export function anointedCherub({ scale = 2.2, seed = 11, detail = "high" } = {})
   const SEG = hi ? 56 : 30;
 
   const robeMat = engraved("robe", { color: GOLDEN, metalness: 1, roughness: 0.24, envMapIntensity: 1, transparent: true });
-  const wingMat = engraved("feather", { color: GOLDEN, metalness: 1, roughness: 0.28, envMapIntensity: 1, side: THREE.DoubleSide, transparent: true });
+  const wingMat = engraved("feather", { color: GOLDEN, metalness: 1, roughness: 0.28, envMapIntensity: 0.7, side: THREE.DoubleSide, transparent: true });
   const faceMat = engraved("plain", { color: GOLDEN, metalness: 1, roughness: 0.2, envMapIntensity: 1, transparent: true });
   const plateMat = engraved("plate", { color: new THREE.Color(...PLATE), metalness: 1, roughness: 0.2, envMapIntensity: 1.1, transparent: true });
   const brass = engraved("plain", { color: BRASS, metalness: 1, roughness: 0.12, envMapIntensity: 1.3, transparent: true });
   const recess = new THREE.MeshStandardMaterial({ color: 0x120a04, metalness: 0.6, roughness: 0.55, transparent: true });
-  const golds = [robeMat, wingMat, faceMat];
-  const materials = [robeMat, wingMat, faceMat, plateMat, brass, recess];
+  // the covering wings, close before his body, a satin gold that holds less of the sky: they face up and
+  // forward, and as a mirror they gave back the bright sky as a white-hot column down his front
+  const coverMat = engraved("feather", { color: GOLDEN, metalness: 1, roughness: 0.5, envMapIntensity: 0.4, side: THREE.DoubleSide, transparent: true });
+  const golds = [robeMat, wingMat, coverMat, faceMat];
+  const materials = [robeMat, wingMat, coverMat, faceMat, plateMat, brass, recess];
 
   // ---- the robe: a body with mass, oval in section, broad at the shoulder, falling to a full hem
   const SX = 1.15;
@@ -1032,7 +1035,7 @@ export function anointedCherub({ scale = 2.2, seed = 11, detail = "high" } = {})
   const wingParts = [];
   const span = 3.7;
   const upWing = greatWing(span, { segs: hi ? 5 : 3, scale: hi ? 1 : 0.7 });
-  const coverWing = greatWing(span * 0.78, { segs: hi ? 5 : 3, scale: hi ? 1 : 0.7 });
+  const coverWing = greatWing(span * 0.6, { segs: hi ? 5 : 3, scale: hi ? 1 : 0.7 });
   const basis = (dir) => {
     const X = dir.clone().normalize();
     const Y = new THREE.Vector3(0, 0, 1).cross(X).normalize();
@@ -1042,8 +1045,10 @@ export function anointedCherub({ scale = 2.2, seed = 11, detail = "high" } = {})
   const wingDefs = [
     // up and out, high over him, tips reaching to join another's
     { kind: "up", pivot: [0.5, 3.86, -0.32], dir: new THREE.Vector3(0.62, 0.78, -0.12), w: upWing },
-    // from behind his waist, sweeping forward and down across his body below the breast
-    { kind: "cover", pivot: [0.86, 2.3, 0.1], dir: new THREE.Vector3(-0.3, -0.75, 0.6), w: coverWing },
+    // from the front of his waist, below the breastplate, hanging down over his body to the hem, the
+    // feathers falling inward to meet the other's: a wall of feathers facing the view (a wing slanting
+    // forward faced up into the sun and burned white)
+    { kind: "cover", pivot: [0.66, 2.7, 0.66], dir: new THREE.Vector3(-0.12, -0.98, 0.17), w: coverWing },
   ];
   const sownWing = Math.round((hi ? 10 : 6));
   for (const side of [1, -1]) {
@@ -1055,7 +1060,7 @@ export function anointedCherub({ scale = 2.2, seed = 11, detail = "high" } = {})
       const orient = new THREE.Group();
       orient.quaternion.copy(basis(def.dir));
       holder.add(orient);
-      const mesh = new THREE.Mesh(def.w.geometry, wingMat);
+      const mesh = new THREE.Mesh(def.w.geometry, def.kind === "cover" ? coverMat : wingMat);
       const bone = new THREE.Mesh(def.w.bone, brass);
       orient.add(mesh, bone);
       // eyes on the wing (Ezekiel 10:12): set among its coverts, so they move with it
@@ -1136,7 +1141,7 @@ export function anointedCherub({ scale = 2.2, seed = 11, detail = "high" } = {})
     set({ show = 1, time = 0, glory = 1, pride = 0, burn = 0, ash = 0, walk = 0, music = 0, reducedMotion = false, pixelRatio = 1 } = {}) {
       group.visible = show > 0.005;
       if (!group.visible) return;
-      for (const m of materials) m.opacity = show;
+      for (const m of materials) { m.opacity = show; m.transparent = show < 1; }
       const live = 1 - ash;
       const fire = clamp01(burn * 3) * (1 - 0.3 * burn) * live;
       const shimmer = music * glory * (1 - burn);
@@ -1155,6 +1160,11 @@ export function anointedCherub({ scale = 2.2, seed = 11, detail = "high" } = {})
         m.metalness = metal;
       }
       wingMat.roughness = rough + 0.12 * live; // the feathers a little softer than the robe, so the sun does not flare on them
+      coverMat.roughness = Math.min(1, rough + 0.26 * live);
+      // they face up into the sun: a deeper gold, or the day's light on them whites out under the grade
+      coverMat.color.multiplyScalar(0.8);
+      coverMat.emissiveIntensity = bright * 0.5;
+      robeMat.roughness = Math.max(rough, 0.3 * live + ash); // chased, not a mirror
       brass.color.copy(BRASS).lerp(WHITE_GOLD, 0.4 * pride).lerp(CHAR, burn).lerp(ASH, ash);
       brass.emissive.copy(em);
       brass.emissiveIntensity = bright * 1.2;
