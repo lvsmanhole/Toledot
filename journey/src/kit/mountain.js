@@ -231,15 +231,46 @@ export function createJewels(low, random) {
   return group;
 }
 
+// Stones that burn from within (inner: true, the cherub page): dark stone, its cracks and hollows glowing
+// ember-orange to white-hot, flickering with uniforms.uTime (a scene holds it at 0 for reduced motion);
+// uniforms.uHeat scales the fire.
+function innerFireMaterial() {
+  const uniforms = { uTime: { value: 0 }, uHeat: { value: 1 } };
+  const mat = new THREE.MeshStandardMaterial({ color: 0x17100c, roughness: 0.85, metalness: 0, emissive: 0xffffff, emissiveIntensity: 1 });
+  mat.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms);
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", "#include <common>\nvarying vec3 vFire;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\nvFire = position;");
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", `#include <common>\nvarying vec3 vFire;\nuniform float uTime, uHeat;\n${NOISE}`)
+      .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+        {
+          vec3 p = vFire * 1.7;
+          float n = snoise(p + vec3(0.0, uTime * 0.12, 0.0)) * 0.6 + snoise(p * 2.3 - vec3(uTime * 0.07)) * 0.4;
+          float vein = 1.0 - smoothstep(0.02, 0.16, abs(n)); // the cracks, where the fire shows
+          vein = max(vein, 0.06 + 0.06 * n); // and a faint heat through the stone
+          float flick = 0.85 + 0.15 * sin(uTime * 3.1 + vFire.x * 2.0 + vFire.z * 1.3) * sin(uTime * 1.7 + vFire.y * 3.0);
+          float h = vein * flick * uHeat;
+          vec3 heat = mix(vec3(0.6, 0.08, 0.01), vec3(1.0, 0.42, 0.08), smoothstep(0.1, 0.6, h));
+          heat = mix(heat, vec3(1.0, 0.86, 0.62), smoothstep(0.7, 1.0, h));
+          totalEmissiveRadiance = heat * h * 2.4;
+        }`);
+  };
+  mat.customProgramCacheKey = () => "stones-of-fire-inner";
+  return { mat, uniforms };
+}
+
 // the stones of fire about the spring where the river goes out of Eden (Ezekiel 28:14, 16)
-export function createStonesOfFire({ center = SPRING, radius = 15, count = 12 } = {}) {
+export function createStonesOfFire({ center = SPRING, radius = 15, count = 12, inner = false } = {}) {
   const group = new THREE.Group();
-  const mat = new THREE.MeshStandardMaterial({ color: 0x3a1a0a, roughness: 0.5, emissive: 0xff7a2a, emissiveIntensity: 2.2 });
+  const fire = inner ? innerFireMaterial() : null;
+  const mat = inner ? fire.mat : new THREE.MeshStandardMaterial({ color: 0x3a1a0a, roughness: 0.5, emissive: 0xff7a2a, emissiveIntensity: 2.2 });
   const geos = [];
   const r = rng(28);
   for (let i = 0; i < count; i++) {
     const a = (i / count) * Math.PI * 2;
-    const g = new THREE.DodecahedronGeometry(0.9 + r() * 0.5, 0);
+    const g = new THREE.DodecahedronGeometry(0.9 + r() * 0.5, inner ? 1 : 0);
     g.scale(1, 0.8 + r() * 0.5, 1);
     const x = center.x + Math.cos(a) * radius;
     const z = center.y + Math.sin(a) * radius;
@@ -250,7 +281,7 @@ export function createStonesOfFire({ center = SPRING, radius = 15, count = 12 } 
   const light = new THREE.PointLight(0xff9a50, 60, 70, 1.4);
   light.position.set(center.x, height(center.x, center.y + radius) + 6, center.y);
   group.add(stones, light);
-  group.userData = { mat, light };
+  group.userData = inner ? { mat, light, uniforms: fire.uniforms } : { mat, light };
   return group;
 }
 

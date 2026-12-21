@@ -74,12 +74,11 @@ export function create(ctx) {
   const garden = gardenOfGod(L, ctx, { clear: [[F.x, F.y, 17]], sight, grass: [F.x + D.x * 34, F.y + D.y * 34, 40] });
 
   // the stones of fire about the place where he is made (Ezekiel 28:14)
-  const fireStones = createStonesOfFire({ center: F, radius: 8.5, count: 12 });
+  // dark stone burning from within, ember-orange to white-hot in its cracks
+  const fireStones = createStonesOfFire({ center: F, radius: 8.5, count: 12, inner: true });
   L.add(fireStones);
-  const fireMat = fireStones.userData.mat;
+  const fireFire = fireStones.userData.uniforms;
   const fireLight = fireStones.userData.light;
-  fireMat.color.setHex(0x1a0804); // coals: dark stone, deep fire in it
-  fireMat.emissive.setHex(0xff4a0c);
   // each stone of fire in its own warm glow
   const embers = Array.from({ length: 12 }, (_, i) => {
     const a = (i / 12) * Math.PI * 2;
@@ -92,7 +91,7 @@ export function create(ctx) {
   });
 
   // the anointed cherub, facing the view
-  const cherub = anointedCherub();
+  const cherub = anointedCherub({ detail: ctx.mobile ? "low" : "high" });
   cherub.group.position.set(F.x, y0 - 0.05, F.y);
   cherub.group.rotation.y = Math.atan2(D.x, D.y);
   L.add(cherub.group);
@@ -237,14 +236,15 @@ export function create(ctx) {
 
     // he is made, his glory rising; then the music in him
     cherub.set({ show, time, glory, music: m, reducedMotion, pixelRatio });
-    halo.material.opacity = show * (0.08 + 0.06 * glory + 0.22 * m);
+    halo.material.opacity = show * (0.05 + 0.03 * glory + 0.12 * m);
     halo.scale.setScalar(30 * (1 + (reducedMotion ? 0 : 0.1 * m)));
-    formLight.intensity = 120 * g + show * (60 + 220 * m);
+    formLight.intensity = 60 * g + show * (20 + 90 * m);
 
     // the stones of fire answer the beat
-    fireMat.emissiveIntensity = 1.3 * (1 + 0.6 * m) + 0.5 * g;
+    fireFire.uHeat.value = 0.75 * (1 + 0.35 * m) + 0.15 * g;
+    fireFire.uTime.value = reducedMotion ? 0 : time; // the flicker holds still with reduced motion
     fireLight.intensity = 40 * (1 + 0.8 * m);
-    for (const e of embers) e.material.opacity = 0.42 * (1 + 0.7 * m);
+    for (const e of embers) e.material.opacity = 0.3 * (1 + 0.6 * m);
 
     // the ring on each stroke (none with reduced motion: the light alone carries the beat)
     const phase = ((time / BEAT) % 1 + 1) % 1;

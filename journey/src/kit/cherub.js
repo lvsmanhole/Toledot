@@ -99,25 +99,14 @@ function eagleHead() {
 }
 
 // ---------------------------------------------------------------- wings, built from overlapping feathers
-// a long feather that tapers to a point, lying along +x from the origin
-function pointedFeather(len, w) {
-  const g = new THREE.BufferGeometry();
-  const h = w / 2;
-  const p = [0, -h * 0.7, 0, len * 0.72, -h, 0, len, 0, 0, len * 0.72, h, 0, 0, h * 0.7, 0];
-  g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3));
-  g.setAttribute("normal", new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], 3));
-  g.setIndex([0, 1, 3, 0, 3, 4, 1, 2, 3]);
-  return g;
-}
-
-function wingGeometry(length, pointed = false) {
+function wingGeometry(length) {
   const feathers = [];
-  const n = pointed ? 15 : 11;
+  const n = 11;
   for (let i = 0; i < n; i++) {
     const k = i / (n - 1);
     const len = length * (0.45 + 0.55 * Math.sin(k * Math.PI * 0.5 + 0.35));
-    const f = pointed ? pointedFeather(len, 0.36) : new THREE.PlaneGeometry(len, 0.32, 1, 1);
-    if (!pointed) f.translate(len / 2, 0, 0);
+    const f = new THREE.PlaneGeometry(len, 0.32, 1, 1);
+    f.translate(len / 2, 0, 0);
     f.rotateZ(-0.55 + k * 0.62); // fan of feathers
     f.translate(k * length * 0.12, -k * 0.5, k * 0.01);
     feathers.push(strip(f));
@@ -281,13 +270,10 @@ function coveringStones({ body, wings, legY, torsoRadius, seed }) {
  * reach sideways, so neighbours' tips can meet), seed;
  * stones: covered with the nine stones set in gold (Ezekiel 28:13), the breast clear of the hands;
  * pose: "ezekiel" (two wings up, two covering the body) or "covering" (all four spread wide and forward,
- * as over the mercy seat); wheel: false drops the wheel; wingEyes: "wing" sets each wing's eyes on that
- * wing, so they move with it (the default bakes them into the body's eyes at build time, as the Journey's
- * creatures were made); feathers: "pointed" gives the wings long tapering feathers in place of square cards.
- * The defaults are the creature of Ezekiel 1.
+ * as over the mercy seat); wheel: false drops the wheel. The defaults are the creature of Ezekiel 1.
  * returns { group, set(show, time, reducedMotion, pixelRatio), parts } (parts: for anointedCherub)
  */
-export function livingCreature({ scale = 1, wheelSide = 1, wingsJoin = 1, seed = 1, stones = false, pose = "ezekiel", wheel: withWheel = true, wingEyes = "body", feathers = "plain" } = {}) {
+export function livingCreature({ scale = 1, wheelSide = 1, wingsJoin = 1, seed = 1, stones = false, pose = "ezekiel", wheel: withWheel = true } = {}) {
   const random = rng(seed);
   const group = new THREE.Group();
   const body = new THREE.Group();
@@ -359,7 +345,7 @@ export function livingCreature({ scale = 1, wheelSide = 1, wingsJoin = 1, seed =
   const wings = [];
   const shoulderY = legY + 2.45;
   for (const s of [-1, 1]) {
-    const up = new THREE.Mesh(wingGeometry(wingLen * (0.9 + 0.25 * wingsJoin), feathers === "pointed"), metal);
+    const up = new THREE.Mesh(wingGeometry(wingLen * (0.9 + 0.25 * wingsJoin)), metal);
     const upHolder = new THREE.Group();
     upHolder.name = s > 0 ? "wing-up-right" : "wing-up-left";
     upHolder.position.set(s * 0.4, shoulderY, -0.25);
@@ -367,7 +353,7 @@ export function livingCreature({ scale = 1, wheelSide = 1, wingsJoin = 1, seed =
     upHolder.add(up);
     body.add(upHolder);
     wings.push({ holder: upHolder, wing: up, side: s, kind: "up" });
-    const cover = new THREE.Mesh(wingGeometry(wingLen * 0.85, feathers === "pointed"), metal);
+    const cover = new THREE.Mesh(wingGeometry(wingLen * 0.85), metal);
     const coverHolder = new THREE.Group();
     coverHolder.name = s > 0 ? "wing-cover-right" : "wing-cover-left";
     coverHolder.position.set(s * 0.45, shoulderY - 0.1, 0.1);
@@ -389,22 +375,11 @@ export function livingCreature({ scale = 1, wheelSide = 1, wingsJoin = 1, seed =
   const eyePositions = [];
   body.updateMatrixWorld(true);
   const v = new THREE.Vector3();
-  const wingEyePoints = [];
   for (const { wing } of wings) {
     const p = wing.geometry.attributes.position;
-    const own = [];
     for (let i = 0; i < 26; i++) {
-      v.fromBufferAttribute(p, Math.floor(random() * p.count));
-      if (wingEyes === "wing") own.push(v.x, v.y, v.z + 0.02);
-      else {
-        v.applyMatrix4(wing.matrixWorld);
-        eyePositions.push(v.x, v.y, v.z + 0.02);
-      }
-    }
-    if (own.length) {
-      const pts = eyePoints(own, 0.22);
-      wing.add(pts);
-      wingEyePoints.push(pts);
+      v.fromBufferAttribute(p, Math.floor(random() * p.count)).applyMatrix4(wing.matrixWorld);
+      eyePositions.push(v.x, v.y, v.z + 0.02);
     }
   }
   for (let i = 0; i < 40; i++) {
@@ -459,7 +434,7 @@ export function livingCreature({ scale = 1, wheelSide = 1, wingsJoin = 1, seed =
       metal.emissiveIntensity = coal * 0.9;
       dark.emissiveIntensity = coal * 0.5;
       glow.intensity = show * (20 + 40 * coal);
-      for (const pts of w ? [bodyEyes, ...wingEyePoints, w.eyes] : [bodyEyes, ...wingEyePoints]) {
+      for (const pts of w ? [bodyEyes, w.eyes] : [bodyEyes]) {
         pts.material.uniforms.uTime.value = time;
         pts.material.uniforms.uShow.value = show;
         pts.material.uniforms.uPixelRatio.value = pixelRatio;
@@ -492,22 +467,28 @@ export function livingCreature({ scale = 1, wheelSide = 1, wingsJoin = 1, seed =
       bolt.visible = boltOn > 0.02;
       glow.intensity += boltOn * 200 * show;
     },
-    parts: { body, metal, dark, materials, legs, wings, legY, shoulderY, bodyEyes, wingEyePoints, coals, bolt, boltMat, glow, jewels },
+    parts: { body, metal, dark, materials, legs, wings, legY, shoulderY, bodyEyes, coals, bolt, boltMat, glow, jewels },
   };
 }
 
 
+
 // ---------------------------------------------------------------- the anointed cherub that covereth
 // "Thou art the anointed cherub that covereth ... thou wast upon the holy mountain of God; thou hast walked
-// up and down in the midst of the stones of fire" (Ezekiel 28:14). The living creature, walking rather than
-// borne by a wheel, wings spread to cover, covered with the nine stones in gold; the greatest and brightest.
-// Then "lifted up because of thy beauty" (28:17), "a fire from the midst of thee, it shall devour thee, and
-// I will bring thee to ashes upon the earth" (28:18).
+// up and down in the midst of the stones of fire" (Ezekiel 28:14). Built on its own (the Journey's creatures
+// above are untouched), after Ezekiel 1 and 10, as the greatest of them: a robed body of chased gold with
+// mass; straight legs and calf's feet of burnished brass that sparkle (1:7); one head with four faces, a man
+// before, a lion on the right side, an ox on the left side, an eagle behind (1:10); four great wings of
+// layered feathers, two stretched upward and out, two covering his body (1:11); the hands of a man under
+// the wings on the four sides (1:8); eyes on the wings (10:12); and every precious stone his covering, the
+// nine of 28:13 cut and set in gold on his breast, with smaller stones in the bands of his robe and wings.
+// Then "lifted up because of thy beauty" (28:17), "a fire from the midst of thee ... ashes" (28:18).
+// About 6 units tall at scale 1; detail "low" for phones.
+
 const C = (...rgb) => new THREE.Color(...rgb);
-const BRONZE = C(0xb8823e);
-const BRONZE_GLOW = C(0x7a2c08);
-const GOLDEN = C(1.0, 0.74, 0.32);
-const GOLDEN_GLOW = C(0.85, 0.45, 0.1);
+const GOLD_DIM = C(0.55, 0.4, 0.18);
+const GOLDEN = C(1.0, 0.72, 0.3);
+const GOLDEN_GLOW = C(0.85, 0.42, 0.08);
 const WHITE_GOLD = C(1.0, 0.96, 0.85);
 const WHITE_GLOW = C(1.0, 0.93, 0.75);
 const CHAR = C(0.09, 0.075, 0.065);
@@ -515,96 +496,677 @@ const EMBER = C(1.0, 0.32, 0.05);
 const ASH = C(0.36, 0.35, 0.34);
 const STONE_DARK = C(0.07, 0.07, 0.07);
 const LIGHT_WARM = C(0xffc070);
+const BRASS = C(1.0, 0.62, 0.28);
+const PLATE = [0.95, 0.62, 0.17]; // the breastplate, a deeper gold than the robe
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
 const smooth = (x) => { const t = clamp01(x); return t * t * (3 - 2 * t); };
 
+// The nine as the cherub wears them: true, saturated stone colours (the Journey's river jewels keep the
+// paler STONES of kit/mountain.js). kind: "cut" (faceted, transparent stones) or "cab" (a polished dome, for
+// the opaque onyx and jasper); band / mottle: vertex colours for those two.
+export const CHERUB_GEMS = [
+  { name: "sardius", color: [0.42, 0.012, 0.01], glow: 0.9, kind: "cut" },
+  { name: "topaz", color: [0.9, 0.42, 0.015], glow: 0.4, kind: "cut" },
+  { name: "diamond", color: [0.92, 0.94, 0.98], glow: 0.3, kind: "cut", diamond: true },
+  { name: "beryl", color: [0.03, 0.4, 0.3], glow: 0.6, kind: "cut" },
+  { name: "onyx", color: [0.02, 0.018, 0.018], glow: 0.0, kind: "cab", band: [0.92, 0.9, 0.86] },
+  { name: "jasper", color: [0.38, 0.03, 0.02], glow: 0.12, kind: "cab", mottle: [0.06, 0.22, 0.07] },
+  { name: "sapphire", color: [0.012, 0.03, 0.55], glow: 0.9, kind: "cut" },
+  { name: "emerald", color: [0.004, 0.26, 0.045], glow: 0.75, kind: "cut" },
+  { name: "carbuncle", color: [0.85, 0.06, 0.015], glow: 1.6, kind: "cut" },
+];
+
+// ---------------------------------------------------------------- engraved gold
+// A procedural relief in the shader: a height h (1 plain, 0 in a groove) darkens and roughens the grooves
+// and tilts the normal (as three's bump map does, from screen-space derivatives); the pattern fades out
+// where it would be finer than a pixel, so it never shimmers at a distance.
+const ENGRAVINGS = {
+  // chased lattice with a small boss in each lozenge (the robe, sleeves, legs)
+  robe: /* glsl */ `
+    float engraving() {
+      float ang = atan(vEng.x, vEng.z) / 6.2831853;
+      vec2 q = vec2(ang * 28.0, vEng.y * 7.0);
+      float a = fract(q.x + q.y), b = fract(q.x - q.y);
+      float d = min(min(a, 1.0 - a), min(b, 1.0 - b));
+      float px = fwidth(q.y);
+      float groove = 1.0 - smoothstep(0.035, 0.035 + max(px, 0.02), d);
+      float boss = smoothstep(0.16, 0.1, length(vec2(a, b) - 0.5));
+      float fade = 1.0 - smoothstep(0.12, 0.45, px);
+      return clamp(1.0 - (0.85 * groove - 0.25 * boss) * fade, 0.0, 1.2);
+    }`,
+  // filigree rosettes (the breastplate)
+  plate: /* glsl */ `
+    float engraving() {
+      vec2 q = vEng.xy * 26.0;
+      vec2 f = fract(q) - 0.5;
+      float r = length(f);
+      float ang = atan(f.y, f.x);
+      float curl = 0.5 + 0.5 * cos(r * 38.0 - ang * 2.0);
+      float px = fwidth(q.x);
+      float h = mix(1.0, 0.35 + 0.65 * curl, smoothstep(0.5, 0.25, r));
+      return mix(h, 1.0, smoothstep(0.12, 0.45, px));
+    }`,
+  // the vane of a feather: its shaft and the barbs running out from it
+  feather: /* glsl */ `
+    float engraving() {
+      float shaft = smoothstep(0.1, 0.0, abs(vF.y));
+      float barbs = 0.5 + 0.5 * sin((vF.x * 1.0 - abs(vF.y) * 0.32) * 90.0);
+      float px = fwidth(vF.x * 90.0);
+      float h = mix(0.55 + 0.45 * barbs, 1.0, smoothstep(0.6, 1.6, px));
+      return mix(h, 1.15, shaft) * (1.0 - 0.35 * smoothstep(0.75, 1.0, abs(vF.y)));
+    }`,
+  // plain, a fine hammered texture
+  plain: /* glsl */ `
+    float engraving() { return 0.92 + 0.08 * sin(vEng.x * 61.0) * sin(vEng.y * 57.0) * sin(vEng.z * 53.0); }`,
+};
+
+function engraved(kind, params) {
+  const material = new THREE.MeshStandardMaterial(params);
+  const feather = kind === "feather";
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.uBump = { value: { robe: 0.005, plate: 0.004, feather: 0.003, plain: 0.002 }[kind] };
+    shader.vertexShader = shader.vertexShader
+      .replace("#include <common>", `#include <common>\nvarying vec3 vEng;${feather ? "\nattribute vec2 fuv;\nvarying vec2 vF;" : ""}`)
+      .replace("#include <begin_vertex>", `#include <begin_vertex>\nvEng = position;${feather ? "\nvF = fuv;" : ""}`);
+    shader.fragmentShader = shader.fragmentShader
+      .replace("#include <common>", `#include <common>\nvarying vec3 vEng;${feather ? "\nvarying vec2 vF;" : ""}\nuniform float uBump;\n${ENGRAVINGS[kind]}`)
+      .replace("#include <color_fragment>", "#include <color_fragment>\nfloat eh = engraving();\ndiffuseColor.rgb *= mix(0.22, 1.0, clamp(eh, 0.0, 1.0));")
+      .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = clamp(mix(0.62, roughnessFactor, clamp(eh, 0.0, 1.0)), 0.04, 1.0);")
+      .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>
+        {
+          vec3 dpdx = dFdx(-vViewPosition);
+          vec3 dpdy = dFdy(-vViewPosition);
+          vec3 r1 = cross(dpdy, normal);
+          vec3 r2 = cross(normal, dpdx);
+          float det = dot(dpdx, r1);
+          vec3 grad = sign(det) * (dFdx(eh) * r1 + dFdy(eh) * r2) * uBump;
+          normal = normalize(abs(det) * normal - grad);
+        }`);
+  };
+  material.customProgramCacheKey = () => `anointed-${kind}`;
+  return material;
+}
+
+// ---------------------------------------------------------------- geometry helpers
+const plain = (g) => { for (const k of Object.keys(g.attributes)) if (k !== "position" && k !== "normal") g.deleteAttribute(k); return g.index ? g.toNonIndexed() : g; };
+const merge = (parts) => mergeGeometries(parts.map(plain));
+function lathe(profile, segments, samples) {
+  const curve = new THREE.SplineCurve(profile.map(([r, y]) => new THREE.Vector2(r, y)));
+  return new THREE.LatheGeometry(curve.getPoints(samples), segments);
+}
+/** A band of gold round an (elliptic) body at height y: a torus squashed to the body's section. */
+function band(r, y, tube, sx = 1, sz = 1, seg = 48) {
+  const g = new THREE.TorusGeometry(r, tube, 6, seg);
+  g.rotateX(Math.PI / 2);
+  g.scale(sx, 1, sz);
+  g.translate(0, y, 0);
+  return g;
+}
+
+// A feather: a cupped vane tapering to a point, along +x from the origin, its face toward +z. fuv carries
+// (along, across) for the engraving.
+function feather(len, width, segs) {
+  const pos = [];
+  const fuv = [];
+  const idx = [];
+  for (let i = 0; i <= segs; i++) {
+    const u = i / segs;
+    const w = width * (0.42 + 0.58 * Math.sin(Math.min(1, u * 1.25) * Math.PI * 0.5)) * (1 - Math.pow(u, 5));
+    for (const v of [-1, 0, 1]) {
+      const cup = -0.18 * w * (1 - v * v) + 0.0;
+      pos.push(u * len, v * w * 0.5, cup + 0.05 * len * u * u);
+      fuv.push(u, v);
+    }
+  }
+  for (let i = 0; i < segs; i++) {
+    for (let j = 0; j < 2; j++) {
+      const a = i * 3 + j;
+      const b = a + 3;
+      idx.push(a, b, a + 1, a + 1, b, b + 1);
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("fuv", new THREE.Float32BufferAttribute(fuv, 2));
+  g.setIndex(idx);
+  g.computeVertexNormals();
+  return g.toNonIndexed();
+}
+
 /**
- * returns { group, stoneAnchors (nine Object3Ds named for the stones, in the order of Ezekiel 28:13),
- *   set({ show, time, glory, pride, burn, ash, walk, music, reducedMotion, pixelRatio }) }.
- * set is pure in its inputs (only the inherited lightning keeps its own random timer); the scene moves
- * the group along the walk itself, walk is only the phase of the stride.
+ * A great wing in its own frame: the leading edge runs out along +x (span) with a gentle arch, the feathers
+ * hang from it toward -y, turning outward toward the tip; the face is +z. Rows, back to front: primaries at
+ * the tip, secondaries along the arm, then three rows of coverts over their roots, each row a little
+ * shorter and a little forward. Returns { geometry (with fuv), edge(t) -> Vector3 on the leading edge }.
  */
-export function anointedCherub({ scale = 2.2, seed = 11 } = {}) {
-  const creature = livingCreature({ scale, seed, stones: true, pose: "covering", wheel: false, wingEyes: "wing", feathers: "pointed" });
-  const { group } = creature;
-  const { body, metal, dark, legs, wings, legY, bodyEyes, wingEyePoints, coals, boltMat, bolt, glow, jewels } = creature.parts;
-  // the creature's own coals give way to the fire from his midst: not drawn at all
-  for (const f of coals) f.visible = false;
-  // no lightning: with no wheel it has nothing to strike toward, and in his glory nothing about him threatens
-  metal.side = THREE.DoubleSide; // the spread wings are seen from beneath as well as above
-  // gold that keeps its colour in a bright sky: less of the sky's reflection, so its own warmth shows
-  metal.envMapIntensity = 0.4;
-  dark.envMapIntensity = 0.4;
-  jewels.gold.envMapIntensity = 0.7;
-  // his own light stands a little before him, so it lights his front evenly instead of glaring on a wing
-  glow.position.set(0, legY + 2.2, 2.6);
+function greatWing(span, { segs = 5, scale = 1 } = {}) {
+  const parts = [];
+  const edge = (t, out = new THREE.Vector3()) => out.set(span * t, span * 0.16 * Math.sin(Math.PI * Math.min(1, t * 1.15)), 0);
+  const p = new THREE.Vector3();
+  const place = (t, len, width, z, turn = 0) => {
+    const f = feather(len, width, segs);
+    // the hang of the feather: straight down at the root, swept outward toward the tip
+    const ang = -Math.PI / 2 + (Math.PI * 0.44) * Math.pow(t, 1.25) + turn;
+    f.rotateZ(ang);
+    edge(t, p);
+    f.translate(p.x, p.y, z);
+    parts.push(f);
+  };
+  const n = (k) => Math.max(3, Math.round(k * scale));
+  // primaries: long, fanned at the tip
+  const P = n(11);
+  for (let i = 0; i < P; i++) { const t = 0.58 + 0.42 * (i / (P - 1)); place(t, span * (0.5 + 0.12 * Math.sin((i / (P - 1)) * Math.PI)), span * 0.1, -0.03 + i * 0.002, 0.05); }
+  // secondaries along the arm
+  const S = n(13);
+  for (let i = 0; i < S; i++) { const t = 0.04 + 0.56 * (i / (S - 1)); place(t, span * (0.34 + 0.06 * (i / S)), span * 0.11, -0.012 + i * 0.002); }
+  // coverts, three rows
+  const rows = [[0.2, 0.08, 0.012, 16], [0.12, 0.065, 0.026, 18], [0.065, 0.045, 0.04, 20]];
+  for (const [len, w, z, k] of rows) {
+    const N = n(k);
+    for (let i = 0; i < N; i++) { const t = 0.02 + 0.96 * (i / (N - 1)); place(t, span * len * (1 - 0.35 * t), span * w, z + i * 0.0008); }
+  }
+  const geometry = mergeGeometries(parts);
+  // the bone of the wing along the leading edge
+  const bone = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([0, 0.25, 0.5, 0.75, 1].map((t) => edge(t).clone().setZ(0.045))), 16, span * 0.016, 6, false);
+  return { geometry, bone, edge };
+}
 
-  // the legs swing from the hip
-  const hips = legs.map(({ side, parts }) => {
+// ---------------------------------------------------------------- the four faces, one head
+function fourFaces(detail) {
+  const s = detail ? 1 : 0.6;
+  const sph = (r, w = 20, h = 16) => new THREE.SphereGeometry(r, Math.max(8, Math.round(w * s)), Math.max(6, Math.round(h * s)));
+  const at = (g, x, y, z) => { g.translate(x, y, z); return g; };
+  // the man, before (+z): brow, eyes set deep, straight nose, mouth, a short beard
+  const man = [];
+  { const f = sph(0.25); f.scale(0.95, 1.18, 0.7); man.push(at(f, 0, 0, 0.18)); }
+  { const b = new THREE.BoxGeometry(0.34, 0.06, 0.08); b.rotateX(-0.25); man.push(at(b, 0, 0.1, 0.33)); }
+  { const n = new THREE.ConeGeometry(0.045, 0.16, 6); n.rotateX(Math.PI / 2 + 0.35); man.push(at(n, 0, -0.01, 0.38)); }
+  { const l = new THREE.BoxGeometry(0.11, 0.025, 0.03); man.push(at(l, 0, -0.12, 0.34)); }
+  { const d = new THREE.ConeGeometry(0.15, 0.32, 10); d.rotateX(Math.PI - 0.2); man.push(at(d, 0, -0.27, 0.25)); }
+  for (const x of [-0.07, 0.07]) { const e = sph(0.028, 8, 6); e.scale(1.3, 0.7, 0.6); man.push(at(e, x, 0.04, 0.33)); }
+  // the lion, on the right side (built facing +z, turned to -x): a broad muzzle and a great mane
+  const lion = [];
+  { const f = sph(0.24); f.scale(1, 0.95, 0.8); lion.push(at(f, 0, 0, 0.16)); }
+  { const m = sph(0.13); m.scale(1.25, 0.85, 1.1); lion.push(at(m, 0, -0.08, 0.36)); }
+  { const n = sph(0.05, 8, 6); n.scale(1.4, 0.8, 0.8); lion.push(at(n, 0, -0.02, 0.47)); }
+  const mane = Math.round(22 * (detail ? 1 : 0.7));
+  for (let i = 0; i < mane; i++) {
+    const a = (i / mane) * Math.PI * 2;
+    for (const [rr, len, z] of [[0.3, 0.3, 0.06], [0.4, 0.26, -0.02]]) {
+      const t = new THREE.ConeGeometry(0.075, len, 5);
+      t.rotateX(-0.5);
+      t.rotateZ(-a);
+      lion.push(at(t, Math.sin(a) * rr, Math.cos(a) * rr - 0.02, z));
+    }
+  }
+  for (const x of [-0.17, 0.17]) lion.push(at(sph(0.055, 8, 6), x, 0.24, 0.12));
+  // the ox, on the left side (built facing +z, turned to +x): a long broad muzzle, wide ears; no horns
+  const ox = [];
+  { const f = sph(0.23); f.scale(1, 1.05, 0.9); ox.push(at(f, 0, 0.04, 0.14)); }
+  { const m = new THREE.CylinderGeometry(0.15, 0.17, 0.3, Math.round(14 * s)); m.rotateX(Math.PI / 2 - 0.25); m.scale(1.2, 1, 1); ox.push(at(m, 0, -0.1, 0.36)); }
+  { const n = sph(0.12); n.scale(1.45, 0.75, 0.6); ox.push(at(n, 0, -0.16, 0.5)); }
+  for (const x of [-1, 1]) {
+    const e = sph(0.08, 10, 8); e.scale(1.9, 0.6, 0.35); e.rotateZ(x * 0.35); ox.push(at(e, x * 0.3, 0.14, 0.08));
+    const brow = sph(0.05, 8, 6); brow.scale(1.4, 0.7, 0.8); ox.push(at(brow, x * 0.1, 0.12, 0.3));
+  }
+  // the eagle, behind (built facing +z, turned to -z): a great hooked beak, a fierce brow, swept crest
+  const eagle = [];
+  { const f = sph(0.24); f.scale(0.9, 1, 0.9); eagle.push(at(f, 0, 0.02, 0.14)); }
+  { const b = new THREE.ConeGeometry(0.085, 0.3, 8); b.rotateX(Math.PI / 2); eagle.push(at(b, 0, -0.02, 0.44)); }
+  { const h = new THREE.ConeGeometry(0.05, 0.14, 6); h.rotateX(Math.PI - 0.3); eagle.push(at(h, 0, -0.1, 0.56)); }
+  { const br = new THREE.BoxGeometry(0.3, 0.05, 0.08); br.rotateX(-0.4); eagle.push(at(br, 0, 0.1, 0.32)); }
+  for (let i = 0; i < 7; i++) {
+    const c = new THREE.ConeGeometry(0.05, 0.3, 5);
+    c.rotateX(-Math.PI / 2 - 0.5);
+    eagle.push(at(c, (i - 3) * 0.06, 0.2 - Math.abs(i - 3) * 0.02, -0.02));
+  }
+  const turned = (parts, yaw) => { const g = merge(parts); g.rotateY(yaw); return g; };
+  // the crown of the head where the four meet, and a circlet: he is the anointed one
+  const crown = sph(0.3, 24, 18);
+  crown.scale(1, 1.05, 1);
+  return {
+    faces: merge([turned(man, 0), turned(lion, -Math.PI / 2), turned(ox, Math.PI / 2), turned(eagle, Math.PI), crown]),
+    circlet: band(0.31, 0.2, 0.025, 1, 1, Math.round(40 * s)),
+  };
+}
+
+// a man's hand, open, palm forward (+z), fingers up (+y), at the origin (the wrist)
+function hand(detail) {
+  const parts = [];
+  const palm = new THREE.SphereGeometry(0.1, detail ? 12 : 8, detail ? 10 : 6);
+  palm.scale(0.85, 1.05, 0.38);
+  palm.translate(0, 0.1, 0);
+  parts.push(palm);
+  for (let i = 0; i < 4; i++) {
+    const len = [0.13, 0.15, 0.14, 0.11][i];
+    const f = new THREE.CapsuleGeometry(0.022, len, 3, detail ? 6 : 4);
+    f.rotateZ((i - 1.5) * -0.1);
+    f.translate((i - 1.5) * 0.045, 0.2 + len / 2, 0.005);
+    parts.push(f);
+  }
+  const t = new THREE.CapsuleGeometry(0.024, 0.09, 3, detail ? 6 : 4);
+  t.rotateZ(0.9);
+  t.translate(-0.1, 0.1, 0.02);
+  parts.push(t);
+  return merge(parts);
+}
+
+// a cut stone: table, crown, girdle and pavilion, faceted (the table faces +z)
+function brilliant(R, segments = 16) {
+  const g = new THREE.LatheGeometry([new THREE.Vector2(0.0001, -0.62 * R), new THREE.Vector2(R, 0), new THREE.Vector2(R, 0.06 * R), new THREE.Vector2(0.56 * R, 0.34 * R), new THREE.Vector2(0.0001, 0.34 * R)], segments);
+  g.rotateX(Math.PI / 2);
+  return plain(g);
+}
+// a polished dome (cabochon), with a white band through it (onyx) or mottled (jasper), as vertex colours
+function cabochon(R, gem, detail) {
+  const g = plain(new THREE.SphereGeometry(R, detail ? 24 : 14, detail ? 12 : 8, 0, Math.PI * 2, 0, Math.PI / 2));
+  g.rotateX(Math.PI / 2);
+  g.scale(1, 1, 0.5);
+  const p = g.attributes.position;
+  const col = new Float32Array(p.count * 3);
+  const base = new THREE.Color(...gem.color);
+  const c = new THREE.Color();
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i) / R;
+    const y = p.getY(i) / R;
+    if (gem.band) {
+      const d = Math.abs(y + 0.15 * x * x - 0.05);
+      c.copy(base).lerp(new THREE.Color(...gem.band), d < 0.13 ? 1 : d < 0.18 ? (0.18 - d) / 0.05 : 0);
+    } else {
+      const m = 0.5 + 0.5 * Math.sin(x * 7.1 + Math.sin(y * 5.3) * 2) * Math.sin(y * 6.3 - x * 2.1);
+      c.copy(base).lerp(new THREE.Color(...gem.mottle), smooth((m - 0.35) * 2.5));
+    }
+    col.set([c.r, c.g, c.b], i * 3);
+  }
+  g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+  return g;
+}
+
+function gemMaterial(gem, cab) {
+  const color = new THREE.Color(...gem.color);
+  // the body of a cut stone is dark and its colour comes from within (emissive), so reflections stay on
+  // the facets as sparkle and do not grey the colour
+  const m = new THREE.MeshPhysicalMaterial({
+    color: cab ? 0xffffff : color.clone().multiplyScalar(0.3), vertexColors: cab, metalness: 0, roughness: cab ? 0.12 : 0.02,
+    ior: gem.diamond ? 2.42 : 1.77, specularIntensity: 1, clearcoat: cab ? 1 : 0, clearcoatRoughness: 0.06,
+    envMapIntensity: cab ? 0.45 : 0.22, emissive: color.clone(), emissiveIntensity: gem.glow, flatShading: !cab, transparent: true,
+  });
+  if (gem.diamond) Object.assign(m, { color: new THREE.Color(0.6, 0.62, 0.66), iridescence: 1, iridescenceIOR: 2.0, iridescenceThicknessRange: [180, 820], envMapIntensity: 1.2 });
+  return m;
+}
+
+// a four-pointed glint, for the sparkle on the stones
+let glintTex = null;
+function glintTexture() {
+  if (glintTex) return glintTex;
+  if (typeof document === "undefined" || !document.createElement) return null; // (tests run without a DOM)
+  const n = 128;
+  const c = document.createElement("canvas");
+  c.width = c.height = n;
+  const g = c.getContext("2d");
+  const grad = g.createRadialGradient(n / 2, n / 2, 0, n / 2, n / 2, n / 2);
+  grad.addColorStop(0, "rgba(255,255,255,1)");
+  grad.addColorStop(0.15, "rgba(255,250,235,0.5)");
+  grad.addColorStop(1, "rgba(255,240,220,0)");
+  g.fillStyle = grad;
+  g.fillRect(0, 0, n, n);
+  g.fillStyle = "rgba(255,255,255,0.9)";
+  for (const [w, h] of [[n, 3], [3, n]]) g.fillRect((n - w) / 2, (n - h) / 2, w, h);
+  glintTex = new THREE.CanvasTexture(c);
+  glintTex.colorSpace = THREE.SRGBColorSpace;
+  return glintTex;
+}
+
+/**
+ * returns { group, stoneAnchors (nine Object3Ds named for the stones, in the order of Ezekiel 28:13, three
+ *   rows of three on the breast, left to right and top to bottom as seen from in front), gold (the
+ *   breastplate's material), light (his own light), set({ show, time, glory, pride, burn, ash, walk, music,
+ *   reducedMotion, pixelRatio }) }. set is pure in its inputs; the scene moves the group along the walk
+ *   itself, walk is only the phase of the stride. detail: "high" or "low" (phones).
+ */
+export function anointedCherub({ scale = 2.2, seed = 11, detail = "high" } = {}) {
+  const hi = detail !== "low";
+  const random = rng(seed);
+  const group = new THREE.Group();
+  const body = new THREE.Group();
+  group.add(body);
+  const SEG = hi ? 56 : 30;
+
+  const robeMat = engraved("robe", { color: GOLDEN, metalness: 1, roughness: 0.24, envMapIntensity: 1, transparent: true });
+  const wingMat = engraved("feather", { color: GOLDEN, metalness: 1, roughness: 0.28, envMapIntensity: 1, side: THREE.DoubleSide, transparent: true });
+  const faceMat = engraved("plain", { color: GOLDEN, metalness: 1, roughness: 0.2, envMapIntensity: 1, transparent: true });
+  const plateMat = engraved("plate", { color: new THREE.Color(...PLATE), metalness: 1, roughness: 0.2, envMapIntensity: 1.1, transparent: true });
+  const brass = engraved("plain", { color: BRASS, metalness: 1, roughness: 0.12, envMapIntensity: 1.3, transparent: true });
+  const recess = new THREE.MeshStandardMaterial({ color: 0x120a04, metalness: 0.6, roughness: 0.55, transparent: true });
+  const golds = [robeMat, wingMat, faceMat];
+  const materials = [robeMat, wingMat, faceMat, plateMat, brass, recess];
+
+  // ---- the robe: a body with mass, oval in section, broad at the shoulder, falling to a full hem
+  const SX = 1.15;
+  const SZ = 0.9;
+  const profile = [[0.0001, 0.9], [0.86, 0.9], [0.9, 0.96], [0.84, 1.08], [0.74, 1.45], [0.62, 1.95], [0.64, 2.3], [0.72, 2.7], [0.79, 3.05], [0.82, 3.4], [0.83, 3.62], [0.78, 3.84], [0.56, 4.02], [0.34, 4.14], [0.25, 4.22], [0.23, 4.45]];
+  const robeGeo = lathe(profile, SEG, hi ? 70 : 36);
+  robeGeo.scale(SX, 1, SZ);
+  const robe = new THREE.Mesh(robeGeo, robeMat);
+  body.add(robe);
+  const rAt = (y) => {
+    for (let i = 2; i < profile.length; i++) {
+      const [r1, y1] = profile[i];
+      if (y <= y1) { const [r0, y0] = profile[i - 1]; return r0 + ((r1 - r0) * (y - y0)) / (y1 - y0); }
+    }
+    return 0.23;
+  };
+  // the surface of the robe at angle theta from the front (+z), height y
+  const onRobe = (theta, y, lift = 0, out = new THREE.Vector3()) => out.set(Math.sin(theta) * (rAt(y) + lift) * SX, y, Math.cos(theta) * (rAt(y) + lift) * SZ);
+  // bands of brass-bright gold: hem, girdle, collar, and on the shoulders
+  const bands = [band(0.89, 0.96, 0.04, SX, SZ, SEG), band(0.63, 1.95, 0.05, SX, SZ, SEG), band(0.26, 4.2, 0.035, SX, SZ, SEG), band(0.84, 1.18, 0.018, SX, SZ, SEG)];
+  for (const s of [-1, 1]) {
+    const cap = new THREE.SphereGeometry(0.3, hi ? 20 : 12, hi ? 12 : 8, 0, Math.PI * 2, 0, Math.PI / 2);
+    cap.scale(1.1, 0.7, 1);
+    cap.translate(s * 0.78, 3.72, 0);
+    bands.push(cap);
+  }
+  body.add(new THREE.Mesh(merge(bands), brass));
+
+  // ---- straight legs, and the sole of a calf's foot, burnished brass (Ezekiel 1:7)
+  const legY = 1.0;
+  const hips = [];
+  for (const side of [-1, 1]) {
     const hip = new THREE.Group();
-    hip.position.set(side * 0.28, legY + 0.18, 0);
-    for (const part of parts) part.position.sub(hip.position);
-    hip.add(...parts);
+    hip.position.set(side * 0.26, legY + 0.5, 0);
+    const leg = lathe([[0.15, -1.3], [0.135, -0.95], [0.15, -0.55], [0.17, -0.1], [0.17, 0.2]], hi ? 20 : 12, hi ? 16 : 8);
+    const parts = [leg];
+    for (const y of [-1.25, -0.62]) parts.push(band(0.15, y, 0.022, 1, 1, hi ? 24 : 14));
+    // the cloven hoof
+    for (const s of [-1, 1]) {
+      const toe = new THREE.SphereGeometry(0.1, hi ? 14 : 8, hi ? 10 : 6, 0, Math.PI * 2, 0, Math.PI / 2);
+      toe.scale(0.85, 1.4, 1.5);
+      toe.translate(s * 0.058, -1.5, 0.06);
+      parts.push(toe);
+    }
+    parts.push(band(0.15, -1.32, 0.03, 1, 1, hi ? 24 : 14));
+    hip.add(new THREE.Mesh(merge(parts), brass));
     body.add(hip);
-    return { hip, side };
-  });
+    hips.push({ hip, side });
+  }
 
-  // the nine stones leave the breast when he falls: each is carried by the group, placed from its anchor
-  const scatter = rng(seed * 13 + 5);
-  const stones = jewels.anchors.map((anchor) => {
-    const gem = anchor.userData.gem;
-    group.add(gem);
-    const a = scatter() * Math.PI * 2;
-    const r = 1.0 + scatter() * 1.8;
-    return { anchor, gem, base: STONES[jewels.anchors.indexOf(anchor)], to: new THREE.Vector3(Math.cos(a) * r, 0.06, Math.sin(a) * r), spin: (scatter() - 0.5) * 6 };
-  });
+  // ---- the head, four faces in one, on a strong neck
+  const head = fourFaces(hi);
+  const headMesh = new THREE.Mesh(head.faces, faceMat);
+  headMesh.position.y = 4.78;
+  headMesh.scale.setScalar(1.15);
+  body.add(headMesh);
+  const circlet = new THREE.Mesh(head.circlet, brass);
+  circlet.position.copy(headMesh.position);
+  circlet.scale.setScalar(1.15);
+  body.add(circlet);
 
-  // the fire from his midst
+  // ---- the hands of a man under the wings, on the four sides (1:8): sleeves from the shoulders
+  const handGeo = hand(hi);
+  const handPlaces = [[1, 1], [-1, 1], [1, -1], [-1, -1]];
+  const armParts = [];
+  for (const [sx, sz] of handPlaces) {
+    const a = new THREE.Vector3(sx * 0.82, 3.6, sz * 0.05);
+    const e = new THREE.Vector3(sx * 1.08, 3.0, sz * 0.22);
+    const w = new THREE.Vector3(sx * 1.02, 2.62, sz * 0.5);
+    const sleeve = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([a, e, w]), 12, 0.1, hi ? 10 : 6, false);
+    armParts.push(sleeve);
+    const cuff = new THREE.TorusGeometry(0.1, 0.022, 6, hi ? 16 : 10);
+    cuff.lookAt(w.clone().sub(e));
+    cuff.translate(w.x, w.y, w.z);
+    armParts.push(cuff);
+    const h = handGeo.clone();
+    h.rotateX(sz > 0 ? -0.25 : 0.25);
+    if (sz < 0) h.rotateY(Math.PI);
+    h.rotateZ(sx * 0.15);
+    h.translate(w.x, w.y + 0.02, w.z + sz * 0.02);
+    armParts.push(h);
+  }
+  body.add(new THREE.Mesh(merge(armParts), robeMat));
+
+  // ---- every precious stone thy covering: the nine on an engraved breastplate (Ezekiel 28:13)
+  const ROW_Y = [3.42, 3.18, 2.94];
+  const COL_T = [-0.36, 0, 0.36];
+  const GEM_R = 0.085;
+  const plateGeo = (() => {
+    const nu = hi ? 28 : 16;
+    const nv = hi ? 18 : 10;
+    const pos = [];
+    const idx = [];
+    const v = new THREE.Vector3();
+    for (let j = 0; j <= nv; j++) {
+      for (let i = 0; i <= nu; i++) {
+        const t = -0.6 + 1.2 * (i / nu);
+        const y = 2.8 + 0.78 * (j / nv);
+        onRobe(t, y, 0.03, v);
+        pos.push(v.x, v.y, v.z);
+      }
+    }
+    for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * (nu + 1) + i; idx.push(a, a + 1, a + nu + 1, a + 1, a + nu + 2, a + nu + 1); }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    return g;
+  })();
+  body.add(new THREE.Mesh(plateGeo, plateMat));
+  // its frame: a raised rim of brass-bright gold
+  const rimPts = [];
+  const rv = new THREE.Vector3();
+  for (const [t0, y0, t1, y1] of [[-0.6, 2.8, 0.6, 2.8], [0.6, 2.8, 0.6, 3.58], [0.6, 3.58, -0.6, 3.58], [-0.6, 3.58, -0.6, 2.8]]) {
+    for (let k = 0; k < 12; k++) { const f = k / 12; rimPts.push(onRobe(t0 + (t1 - t0) * f, y0 + (y1 - y0) * f, 0.04, rv).clone()); }
+  }
+  const rim = new THREE.TubeGeometry(new THREE.CatmullRomCurve3(rimPts, true), hi ? 96 : 48, 0.02, 6, true);
+  const settings = [rim];
+  const recessParts = [];
+  const anchors = [];
+  const gemMaterials = [];
+  for (let i = 0; i < 9; i++) {
+    const row = Math.floor(i / 3);
+    const col = i % 3;
+    const theta = COL_T[col];
+    const y = ROW_Y[row];
+    const anchor = new THREE.Object3D();
+    anchor.name = STONE_NAMES[i];
+    onRobe(theta, y, 0.045, anchor.position);
+    anchor.rotation.y = theta;
+    anchor.updateMatrix();
+    // a dark recess behind each stone, and a slim bezel round it
+    const disc = new THREE.CircleGeometry(GEM_R * 1.22, hi ? 24 : 14);
+    disc.translate(0, 0, -0.012);
+    disc.applyMatrix4(anchor.matrix);
+    recessParts.push(disc);
+    const bezel = new THREE.TorusGeometry(GEM_R * 1.06, 0.0075, 5, hi ? 32 : 18);
+    bezel.applyMatrix4(anchor.matrix);
+    settings.push(bezel);
+    // four claws over the girdle
+    for (let k = 0; k < 4; k++) {
+      const a = (k / 4) * Math.PI * 2 + Math.PI / 4;
+      const claw = new THREE.SphereGeometry(0.012, 6, 4);
+      claw.translate(Math.cos(a) * GEM_R * 0.98, Math.sin(a) * GEM_R * 0.98, 0.012);
+      claw.applyMatrix4(anchor.matrix);
+      settings.push(claw);
+    }
+    const g = CHERUB_GEMS[i];
+    const cab = g.kind === "cab";
+    const material = gemMaterial(g, cab);
+    const gem = new THREE.Mesh(cab ? cabochon(GEM_R * 0.98, g, hi) : brilliant(GEM_R, hi ? 16 : 10), material);
+    anchor.add(gem);
+    anchor.userData.gem = gem;
+    body.add(anchor);
+    anchors.push(anchor);
+    gemMaterials.push(material);
+  }
+  body.add(new THREE.Mesh(merge(settings), brass));
+  body.add(new THREE.Mesh(merge(recessParts), recess));
+  materials.push(...gemMaterials);
+
+  // smaller stones of all nine, set in the bands of the robe, colour after colour in the text's order
+  const sownGeo = brilliant(0.032, hi ? 8 : 6);
+  const sown = new THREE.MeshPhysicalMaterial({ color: 0xffffff, metalness: 0, roughness: 0.05, ior: 1.8, clearcoat: 1, envMapIntensity: 2, emissive: 0xffffff, emissiveIntensity: 0.12, flatShading: true, transparent: true });
+  materials.push(sown);
+  const stoneColor = (k) => new THREE.Color(...CHERUB_GEMS[k % 9].color).multiplyScalar(k % 9 === 2 ? 1 : 1.25);
+  const rows = [[0.98, 30, 0.07], [1.95, 22, 0.085], [4.2, 12, 0.055]];
+  const nSown = rows.reduce((n, r) => n + (hi ? r[1] : Math.round(r[1] * 0.6)), 0);
+  const robeGems = new THREE.InstancedMesh(sownGeo, sown, nSown);
+  const m4 = new THREE.Matrix4();
+  const q = new THREE.Quaternion();
+  const one = new THREE.Vector3(1, 1, 1);
+  const up = new THREE.Vector3(0, 1, 0);
+  let k = 0;
+  for (const [y, count, lift] of rows) {
+    const n = hi ? count : Math.round(count * 0.6);
+    for (let i = 0; i < n; i++) {
+      const theta = (i / n) * Math.PI * 2;
+      onRobe(theta, y, lift, rv);
+      q.setFromAxisAngle(up, theta);
+      robeGems.setMatrixAt(k, m4.compose(rv, q, one));
+      robeGems.setColorAt(k, stoneColor(i));
+      k++;
+    }
+  }
+  body.add(robeGems);
+
+  // ---- four great wings: two stretched upward and out, two covering his body (Ezekiel 1:11)
+  const wings = [];
+  const wingParts = [];
+  const span = 3.7;
+  const upWing = greatWing(span, { segs: hi ? 5 : 3, scale: hi ? 1 : 0.7 });
+  const coverWing = greatWing(span * 0.78, { segs: hi ? 5 : 3, scale: hi ? 1 : 0.7 });
+  const basis = (dir) => {
+    const X = dir.clone().normalize();
+    const Y = new THREE.Vector3(0, 0, 1).cross(X).normalize();
+    const Z = X.clone().cross(Y);
+    return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, Y, Z));
+  };
+  const wingDefs = [
+    // up and out, high over him, tips reaching to join another's
+    { kind: "up", pivot: [0.5, 3.86, -0.32], dir: new THREE.Vector3(0.62, 0.78, -0.12), w: upWing },
+    // from behind his waist, sweeping forward and down across his body below the breast
+    { kind: "cover", pivot: [0.86, 2.3, 0.1], dir: new THREE.Vector3(-0.3, -0.75, 0.6), w: coverWing },
+  ];
+  const sownWing = Math.round((hi ? 10 : 6));
+  for (const side of [1, -1]) {
+    for (const def of wingDefs) {
+      const holder = new THREE.Group();
+      holder.name = `wing-${def.kind}-${side > 0 ? "left" : "right"}`; // (his left is +x)
+      holder.position.set(side * def.pivot[0], def.pivot[1], def.pivot[2]);
+      holder.scale.x = side; // the right side is the left mirrored
+      const orient = new THREE.Group();
+      orient.quaternion.copy(basis(def.dir));
+      holder.add(orient);
+      const mesh = new THREE.Mesh(def.w.geometry, wingMat);
+      const bone = new THREE.Mesh(def.w.bone, brass);
+      orient.add(mesh, bone);
+      // eyes on the wing (Ezekiel 10:12): set among its coverts, so they move with it
+      const p = def.w.geometry.attributes.position;
+      const own = [];
+      for (let i = 0; i < 22; i++) {
+        rv.fromBufferAttribute(p, Math.floor(random() * p.count));
+        own.push(rv.x, rv.y, rv.z + 0.03);
+      }
+      const eyes = eyePoints(own, 0.2);
+      orient.add(eyes);
+      // a row of small stones along the wing's leading edge
+      const gems = new THREE.InstancedMesh(sownGeo, sown, sownWing);
+      for (let i = 0; i < sownWing; i++) {
+        const t = 0.08 + 0.84 * (i / (sownWing - 1));
+        def.w.edge(t, rv);
+        rv.z += 0.07;
+        gems.setMatrixAt(i, m4.compose(rv, q.identity(), one));
+        gems.setColorAt(i, stoneColor(i + (def.kind === "up" ? 0 : 4)));
+      }
+      orient.add(gems);
+      body.add(holder);
+      wings.push({ holder, side, kind: def.kind, eyes });
+      wingParts.push(mesh);
+    }
+  }
+  // eyes on the body too, on the back of the robe, clear of the breast
+  const bodyEyePos = [];
+  for (let i = 0; i < 30; i++) {
+    const theta = Math.PI + (random() - 0.5) * 3.2;
+    onRobe(theta, 1.3 + random() * 2.3, 0.02, rv);
+    bodyEyePos.push(rv.x, rv.y, rv.z);
+  }
+  const bodyEyes = eyePoints(bodyEyePos, 0.2);
+  body.add(bodyEyes);
+  const eyeSets = [bodyEyes, ...wings.map((w) => w.eyes)];
+
+  // ---- his own light, a little before him; the glints on the nine; the fire from his midst
+  const glow = new THREE.PointLight(0xffc070, 0, 30 * scale, 1.4);
+  glow.position.set(0, 4.6, 7.5); // well before him, so no near feather takes it as a glare
+  group.add(glow);
+  const glints = anchors.map((a, i) => {
+    const s = new THREE.Sprite(new THREE.SpriteMaterial({ map: glintTexture(), color: 0xffffff, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, opacity: 0 }));
+    s.scale.setScalar(0.16);
+    s.userData.phase = i * 2.39 + 0.7;
+    group.add(s);
+    return s;
+  });
   const fires = [0, 1, 2, 3, 4, 5].map((i) => {
     const f = flame({ width: 1.1, height: 2.2, gain: 1.0, seed: seed * 5 + i });
     group.add(f);
     return f;
   });
 
+  // the nine leave the breast when he falls: each is carried by the group, placed from its anchor
+  const scatter = rng(seed * 13 + 5);
+  const stones = anchors.map((anchor, i) => {
+    const gem = anchor.userData.gem;
+    group.add(gem);
+    const a = scatter() * Math.PI * 2;
+    const r = 1.0 + scatter() * 1.8;
+    return { anchor, gem, def: CHERUB_GEMS[i], base: new THREE.Color(...CHERUB_GEMS[i].color), to: new THREE.Vector3(Math.cos(a) * r, 0.06, Math.sin(a) * r), spin: (scatter() - 0.5) * 6 };
+  });
+
+  group.scale.setScalar(scale);
   const col = new THREE.Color();
   const em = new THREE.Color();
   const home = new THREE.Vector3();
+  const glintAt = new THREE.Vector3();
+  const Y_AXIS = new THREE.Vector3(0, 1, 0);
   return {
     group,
-    stoneAnchors: jewels.anchors,
-    /** the gold of the breastplate and settings, for a scene that makes it shine after set() */
-    gold: jewels.gold,
+    stoneAnchors: anchors,
+    /** the gold of the breastplate, for a scene that makes it shine after set() */
+    gold: plateMat,
     /** his own light, for a scene that softens it in a close view after set() */
     light: glow,
     set({ show = 1, time = 0, glory = 1, pride = 0, burn = 0, ash = 0, walk = 0, music = 0, reducedMotion = false, pixelRatio = 1 } = {}) {
-      creature.set(show, time, reducedMotion, pixelRatio);
+      group.visible = show > 0.005;
       if (!group.visible) return;
+      for (const m of materials) m.opacity = show;
       const live = 1 - ash;
       const fire = clamp01(burn * 3) * (1 - 0.3 * burn) * live;
       const shimmer = music * glory * (1 - burn);
 
-      // the metal: bronze made bright gold in glory, white-gold and harsh in pride, char in the fire, ash
-      col.copy(BRONZE).lerp(GOLDEN, glory).lerp(WHITE_GOLD, 0.6 * pride).lerp(CHAR, burn).lerp(ASH, ash);
-      em.copy(BRONZE_GLOW).lerp(GOLDEN_GLOW, glory).lerp(WHITE_GLOW, pride).lerp(EMBER, burn);
-      const bright = ((0.16 + 0.16 * glory + 0.5 * shimmer) * (1 + 1.6 * pride) * (1 - burn) + 2.2 * burn * (1 - burn) + 0.15 * burn) * live;
-      metal.color.copy(col);
-      metal.emissive.copy(em);
-      metal.emissiveIntensity = bright;
-      metal.roughness = THREE.MathUtils.lerp(THREE.MathUtils.lerp(THREE.MathUtils.lerp(0.28, 0.3, glory), 0.08, pride), 0.6, burn) * live + ash;
-      metal.metalness = THREE.MathUtils.lerp(0.92, 0.6, burn) * live;
-      dark.color.copy(col).multiplyScalar(0.55);
-      dark.emissive.copy(em);
-      dark.emissiveIntensity = bright * 0.5;
-      dark.roughness = metal.roughness;
-      dark.metalness = metal.metalness;
-
-      const { gold, sown } = jewels;
-      gold.color.setRGB(...GOLD).lerp(WHITE_GOLD, 0.5 * pride).lerp(CHAR, burn).lerp(ASH, ash);
-      gold.emissive.setRGB(...GOLD).lerp(WHITE_GLOW, pride).lerp(EMBER, burn);
-      gold.emissiveIntensity = ((0.25 + 0.35 * glory + 0.4 * shimmer) * (1 + pride) * (1 - burn) + 1.2 * burn * (1 - burn)) * live;
-      gold.roughness = THREE.MathUtils.lerp(THREE.MathUtils.lerp(0.22, 0.08, pride), 0.7, burn) * live + ash;
-      gold.metalness = THREE.MathUtils.lerp(1, 0.5, burn) * live;
-      sown.color.setScalar((0.75 + 0.35 * glory + 0.3 * shimmer) * (1 + 0.6 * pride) * (1 - 0.75 * burn) * live + 0.12 * ash);
+      // gold: dim bronze-gold made bright in glory, white-gold and harsh in pride, char in the fire, ash
+      col.copy(GOLD_DIM).lerp(GOLDEN, glory).lerp(WHITE_GOLD, 0.6 * pride).lerp(CHAR, burn).lerp(ASH, ash);
+      em.copy(GOLDEN_GLOW).lerp(WHITE_GLOW, pride).lerp(EMBER, burn);
+      const bright = ((0.04 + 0.07 * glory + 0.2 * shimmer) * (1 + 2.2 * pride) * (1 - burn) + 2.0 * burn * (1 - burn) + 0.15 * burn) * live;
+      const rough = THREE.MathUtils.lerp(THREE.MathUtils.lerp(THREE.MathUtils.lerp(0.4, 0.22, glory), 0.08, pride), 0.65, burn) * live + ash;
+      const metal = THREE.MathUtils.lerp(1, 0.55, burn) * live;
+      for (const m of golds) {
+        m.color.copy(col);
+        m.emissive.copy(em);
+        m.emissiveIntensity = bright;
+        m.roughness = rough;
+        m.metalness = metal;
+      }
+      wingMat.roughness = rough + 0.12 * live; // the feathers a little softer than the robe, so the sun does not flare on them
+      brass.color.copy(BRASS).lerp(WHITE_GOLD, 0.4 * pride).lerp(CHAR, burn).lerp(ASH, ash);
+      brass.emissive.copy(em);
+      brass.emissiveIntensity = bright * 1.2;
+      brass.roughness = THREE.MathUtils.lerp(0.12, 0.6, burn) * live + ash;
+      brass.metalness = metal;
+      plateMat.color.setRGB(...PLATE).lerp(WHITE_GOLD, 0.5 * pride).lerp(CHAR, burn).lerp(ASH, ash);
+      plateMat.emissive.setRGB(...GOLD).lerp(WHITE_GLOW, pride).lerp(EMBER, burn);
+      plateMat.emissiveIntensity = ((0.08 + 0.12 * glory + 0.3 * shimmer) * (1 + pride) * (1 - burn) + 1.2 * burn * (1 - burn)) * live;
+      plateMat.roughness = THREE.MathUtils.lerp(THREE.MathUtils.lerp(0.2, 0.08, pride), 0.7, burn) * live + ash;
+      plateMat.metalness = metal;
+      sown.emissiveIntensity = (0.08 + 0.12 * glory + 0.3 * shimmer) * (1 - burn) * live;
+      sown.color.setScalar(THREE.MathUtils.lerp(1, 0.12, Math.max(burn * 0.8, ash)));
 
       // the body: a stride, the chin lifted in pride, and at the last a low heap
       const stride = reducedMotion ? 0 : Math.sin(walk * Math.PI * 2) * 0.32 * live;
@@ -614,41 +1176,53 @@ export function anointedCherub({ scale = 2.2, seed = 11 } = {}) {
       body.rotation.x = -0.06 * pride * live;
       body.scale.set(1 + 0.35 * heap, 1 - 0.85 * heap, 1 + 0.35 * heap);
       const beat = reducedMotion ? 0 : Math.sin(time * 0.9 + seed) * 0.06;
-      for (const wg of wings) wg.holder.rotation.z = wg.side * (beat * live + 0.12 * pride * live - 0.6 * ash);
+      for (const wg of wings) {
+        const k = wg.kind === "up" ? 1 : 0.35;
+        wg.holder.rotation.z = wg.side * (k * beat * live + k * 0.12 * pride * live - 0.6 * ash);
+      }
       body.updateMatrix();
 
-      // the nine stones: glowing, sharpening in pride, dark and scattered in the ashes
+      // the nine: glowing, sharpening in pride, dark and scattered in the ashes
       const fall = smooth(ash);
-      for (const { anchor, gem, base, to, spin } of stones) {
+      stones.forEach(({ anchor, gem, def, base, to, spin }, i) => {
         const m = gem.material;
-        m.color.setRGB(...base).lerp(STONE_DARK, 0.85 * ash);
-        m.emissive.setRGB(...base);
-        m.emissiveIntensity = (0.45 + 0.4 * glory + 0.6 * shimmer) * (1 + 2 * pride) * (1 - 0.7 * burn) * live;
-        m.roughness = THREE.MathUtils.lerp(THREE.MathUtils.lerp(0.12, 0.03, pride), 0.9, ash);
+        if (!m.vertexColors) m.color.copy(base).multiplyScalar(def.diamond ? 0.65 : 0.3).lerp(STONE_DARK, 0.85 * ash);
+        else m.color.setScalar(1 - 0.85 * ash);
+        m.emissive.copy(base);
+        m.emissiveIntensity = (def.glow + 0.25 * glory * def.glow + 0.5 * shimmer * (def.glow + 0.1)) * (1 + 2 * pride) * (1 - 0.7 * burn) * live;
+        m.roughness = THREE.MathUtils.lerp(THREE.MathUtils.lerp(def.kind === "cab" ? 0.12 : 0.03, 0.01, pride), 0.9, ash);
         home.copy(anchor.position).applyMatrix4(body.matrix);
         gem.position.copy(home).lerp(to, fall);
         gem.rotation.set(body.rotation.x + spin * fall, anchor.rotation.y, spin * 0.5 * fall);
-      }
+        gem.scale.setScalar(1);
+        // a glint now and then on each, in glory (held, faint, with reduced motion)
+        const tw = reducedMotion ? 0.25 : Math.pow(Math.max(0, Math.sin(time * 1.3 + glints[i].userData.phase)), 14);
+        glints[i].position.copy(home).add(glintAt.set(0.03, 0.035, 0.07).applyAxisAngle(Y_AXIS, anchor.rotation.y));
+        glints[i].material.opacity = show * tw * glory * (1 - burn) * live * (1 - fall);
+        glints[i].visible = glints[i].material.opacity > 0.01;
+      });
 
-      // the eyes close in the ashes; the creature's own coals give way to the fire from his midst
-      for (const pts of [bodyEyes, ...wingEyePoints]) pts.material.uniforms.uShow.value = show * live * (1 - 0.6 * burn);
-      for (const f of coals) f.material.uniforms.uAmount.value = 0;
+      // the eyes close in the ashes
+      for (const pts of eyeSets) {
+        const u = pts.material.uniforms;
+        u.uTime.value = time;
+        u.uShow.value = show * live * (1 - 0.6 * burn);
+        u.uPixelRatio.value = pixelRatio;
+      }
       const sy = body.scale.y;
       fires.forEach((f, i) => {
-        const k = i / fires.length;
-        const phase = reducedMotion ? k : (time * 0.5 + k) % 1;
+        const k2 = i / fires.length;
+        const phase = reducedMotion ? k2 : (time * 0.5 + k2) % 1;
         const a = i * 2.4;
         const r = 0.35 * (1 - 0.3 * phase);
         f.position.set(Math.sin(a) * r, (legY + 0.6 + phase * 3.8) * sy, Math.cos(a) * r + 0.1);
         f.material.uniforms.uTime.value = time;
         f.material.uniforms.uAmount.value = show * fire * (1 - 0.5 * phase);
+        f.visible = f.material.uniforms.uAmount.value > 0.003;
       });
 
-      // no lightning (see above); the light follows the metal
-      boltMat.opacity = 0;
-      bolt.visible = false;
       glow.color.copy(LIGHT_WARM).lerp(WHITE_GOLD, pride).lerp(EMBER, burn);
-      glow.intensity = show * live * (25 + 35 * glory + 40 * shimmer + 80 * pride + 90 * fire);
+      glow.intensity = show * live * (6 + 10 * glory + 20 * shimmer + 80 * pride + 90 * fire);
     },
   };
 }
