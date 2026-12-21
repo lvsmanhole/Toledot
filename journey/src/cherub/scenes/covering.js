@@ -15,21 +15,14 @@
 
 import * as THREE from "three";
 
-import { music } from "../../audio.js";
 import { anointedCherub } from "../../kit/cherub.js";
 import { glowSprite, lerp, pulse, sramp } from "../../kit/common.js";
 import { createLandscape } from "../../kit/landscape.js";
-import { createStonesOfFire, height } from "../../kit/mountain.js";
-import { gardenOfGod, keepAbove, meshGround } from "../garden-of-god.js";
+import { C, F, P0, RS, RW, beatLight, createCrest, gardenOfGod, keepAbove, meshGround, summitStones, turn } from "../garden-of-god.js";
 
-const C = new THREE.Vector2(-152, 60); // the summit, on the western rim of the garden
-const F = new THREE.Vector2(0.95, 0.31).normalize(); // he faces the morning sun, as in the garden
-const RW = 15; // the loop he walks
-const RS = 22; // the ring of the stones of fire
-const COUNT = 24;
+// the summit (C), his front (F), the loop he walks (RW) and the ring of the stones (RS, COUNT) are shared with
+// the iniquity scene through ../garden-of-god.js; so is the crest at the summit's heart, inside his loop
 const A0 = Math.atan2(F.y, F.x); // where he stands on the loop: on the side toward the sun, facing out
-const P0 = new THREE.Vector2(C.x + F.x * RW, C.y + F.y * RW);
-const turn = (v, a) => new THREE.Vector2(v.x * Math.cos(a) - v.y * Math.sin(a), v.x * Math.sin(a) + v.y * Math.cos(a));
 
 // the walk: from rel W0 to W1, once round, setting out and coming to rest gently
 const W0 = 17.6;
@@ -44,9 +37,6 @@ function along(rel) {
   return v * (t - a / 2);
 }
 const angleAt = (rel) => A0 + Math.PI * 2 * along(rel);
-
-// the light of the music: the beat itself; with reduced motion the same beat, softer and on a steady glow
-const beatLight = (time, level, reducedMotion) => (reducedMotion ? 0.2 * level + 0.5 * music(time, level) : music(time, level));
 
 export function create(ctx) {
   const phone = Boolean(ctx.mobile);
@@ -132,33 +122,11 @@ export function create(ctx) {
   ].map(([a, p, r]) => [a, [p[0], p[2]], r]);
   const garden = gardenOfGod(L, ctx, { clear: [[C.x, C.y, 64]], sight }); // (the walk's view goes round at 60)
 
+  // the crest at the summit's heart, within the loop he walks
+  L.add(createCrest(phone ? 120 : low ? 170 : 280, garden.terrain.material, { phone }).mesh);
+
   // the stones of fire, a full ring on the summit (Ezekiel 28:14), burning from within
-  const fireStones = createStonesOfFire({ center: C, radius: RS, count: COUNT, inner: true });
-  L.add(fireStones);
-  const fire = fireStones.userData.uniforms;
-  const fireLight = fireStones.userData.light; // it goes with him, among the stones nearest him
-  const stonesAt = Array.from({ length: COUNT }, (_, i) => {
-    const a = (i / COUNT) * Math.PI * 2;
-    const x = C.x + Math.cos(a) * RS;
-    const z = C.y + Math.sin(a) * RS;
-    const s = glowSprite(0xff6418, 7, 0.4);
-    s.position.set(x, ground(x, z) + 1.0, z);
-    L.add(s);
-    return { x, z, glow: s, drop: ground(x, z) - height(x, z) };
-  });
-  // the kit sets each stone on height(); here each sits on the ground as the coarse mesh draws it
-  {
-    const geo = fireStones.children.find((o) => o.isMesh).geometry;
-    const pos = geo.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const a = Math.atan2(pos.getZ(i) - C.y, pos.getX(i) - C.x);
-      const k = ((Math.round(a / ((Math.PI * 2) / COUNT)) % COUNT) + COUNT) % COUNT;
-      pos.setY(i, pos.getY(i) + stonesAt[k].drop);
-    }
-    pos.needsUpdate = true;
-    geo.computeBoundingSphere();
-    geo.computeBoundingBox();
-  }
+  const { fire, light: fireLight, stonesAt } = summitStones(L, ground); // (fireLight goes with him, among the stones nearest him)
 
   // the anointed cherub
   const cherub = anointedCherub({ detail: phone ? "low" : "high" });
@@ -219,6 +187,7 @@ export function create(ctx) {
   const camLook = new THREE.Vector3();
   const walkPos = new THREE.Vector3();
   const walkLook = new THREE.Vector3();
+  const behind = new THREE.Vector3();
 
   L.onUpdate((state) => {
     const { rel, time, pixelRatio, reducedMotion, camera } = state;
@@ -275,7 +244,7 @@ export function create(ctx) {
     through.position.set(me.x - F.x * 4, me.y + 15, me.z - F.y * 4);
     through.material.opacity = open * (0.42 + 0.18 * m);
     through.visible = open > 0.01;
-    halo.position.set(me.x, me.y + 8.5, me.z).addScaledVector(new THREE.Vector3(-Math.sin(me.yaw), 0, -Math.cos(me.yaw)), 2.5);
+    halo.position.set(me.x, me.y + 8.5, me.z).addScaledVector(behind.set(-Math.sin(me.yaw), 0, -Math.cos(me.yaw)), 2.5);
     halo.material.opacity = (0.05 + 0.1 * m) * (1 - 0.7 * open) * (1 - 0.6 * close);
     halo.scale.setScalar(30 * (1 + (reducedMotion ? 0 : 0.08 * m)));
 

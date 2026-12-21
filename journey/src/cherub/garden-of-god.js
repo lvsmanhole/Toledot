@@ -4,9 +4,11 @@
 
 import * as THREE from "three";
 
-import { DROP, RIM, height, riverX, createJewels, createTerrain, createWater } from "../kit/mountain.js";
+import { music } from "../audio.js";
+import { glowSprite } from "../kit/common.js";
+import { DROP, RIM, height, riverX, createJewels, createStonesOfFire, createTerrain, createWater } from "../kit/mountain.js";
 import { createBlades, createTrees, scatterPlants } from "../kit/vegetation.js";
-import { NOISE, rng } from "../engine/noise.js";
+import { NOISE, fbm2, rng } from "../engine/noise.js";
 
 // the mist below the mountain, as in the Journey's Eden
 function mistSea() {
@@ -130,9 +132,12 @@ export function keepAbove(camera, margin = 1.4) {
   if (camera.position.y < g) camera.position.y = g;
 }
 
-// the ground as the terrain mesh draws it (a coarse grid out at the rim, coarser on phones), so his feet stand
-// on what is seen: the grid of createTerrain, interpolated between its corners
-export function meshGround(segments) {
+// ---- the drawn ground, shared by the summit scenes
+
+// the grid of createTerrain (a coarse grid out at the rim, coarser on phones): returns (x, z, f), f at the
+// corners of the triangle of the grid holding (x, z), interpolated across it as the GPU draws it; f gives a
+// number or an array of numbers. (PlaneGeometry splits each cell from its (x0, z1) corner to its (x1, z0).)
+function meshLerp(segments) {
   const HALF = 1100;
   const warp = (g) => HALF * (0.3 * g + 0.7 * g * g * g);
   const unwarp = (w) => {
@@ -150,11 +155,166 @@ export function meshGround(segments) {
     const w1 = warp(g1);
     return [w0, w1, (w - w0) / (w1 - w0)];
   };
-  return (x, z) => {
+  // p + (q - p)·u + (r - p)·v
+  const tri = (p, q, r, u, v) => (typeof p === "number" ? p + (q - p) * u + (r - p) * v : p.map((w, k) => w + (q[k] - w) * u + (r[k] - w) * v));
+  return (x, z, f) => {
     const [x0, x1, fx] = cell(x);
     const [z0, z1, fz] = cell(z);
-    const a = height(x0, z0) * (1 - fx) + height(x1, z0) * fx;
-    const b = height(x0, z1) * (1 - fx) + height(x1, z1) * fx;
-    return a * (1 - fz) + b * fz;
+    return fx + fz <= 1 ? tri(f(x0, z0), f(x1, z0), f(x0, z1), fx, fz) : tri(f(x1, z1), f(x0, z1), f(x1, z0), 1 - fx, 1 - fz);
   };
+}
+
+// the ground as the terrain mesh draws it, so his feet stand on what is seen
+export function meshGround(segments) {
+  const at = meshLerp(segments);
+  return (x, z) => at(x, z, height);
+}
+
+// the terrain's own cover at a point (grass, dry grass, wet, rock), as createTerrain paints its vertices
+function groundSplat(x, z) {
+  const h = height(x, z);
+  const e = 0.6;
+  const slope = Math.hypot(height(x + e, z) - h, height(x, z + e) - h) / e;
+  const dry = Math.min(1, Math.max(0, (h - 18) / 30 + fbm2(x * 0.02, z * 0.02, 3, 41) * 0.3));
+  const rock = Math.min(1, Math.max(0, (slope - 0.35) * 2.2 + fbm2(x * 0.05, z * 0.05, 3, 23) * 0.6)) + Math.min(1, Math.max(0, (h - 150) / 40));
+  const wet = Math.min(1, Math.max(0, (0.6 - h) / 1.6));
+  const rest = Math.max(0, 1 - rock - wet);
+  return [rest * (1 - dry), rest * dry, wet, rock];
+}
+
+// ---- the summit of the holy mountain (Ezekiel 28:14), shared by the covering and iniquity scenes
+
+export const C = new THREE.Vector2(-152, 60); // the summit, on the western rim of the garden
+export const F = new THREE.Vector2(0.95, 0.31).normalize(); // he faces the morning sun, as in the garden
+export const RW = 15; // the loop he walks
+export const RS = 22; // the ring of the stones of fire
+export const COUNT = 24;
+export const P0 = new THREE.Vector2(C.x + F.x * RW, C.y + F.y * RW); // where he stands
+export const turn = (v, a) => new THREE.Vector2(v.x * Math.cos(a) - v.y * Math.sin(a), v.x * Math.sin(a) + v.y * Math.cos(a));
+
+/** The light of the music: the beat itself; with reduced motion the same beat, softer and on a steady glow. */
+export const beatLight = (time, level, reducedMotion) => (reducedMotion ? 0.2 * level + 0.5 * music(time, level) : music(time, level));
+
+// the crest of the summit: a tor of the mountain's own rock within the ring, its top at the ring's centre, the
+// highest ground of the holy mountain; its foot is inside the loop he walks (RC < RW)
+export const CREST = { RC: 13.5, TOP: 2.4, H: 5.6 };
+const crestRise = (r) => {
+  const s = Math.min(1, Math.max(0, (CREST.RC - r) / (CREST.RC - CREST.TOP)));
+  return s * s * (3 - 2 * s);
+};
+
+/** The ground as drawn with the crest on it (segments: the terrain's grid), where his feet stand. */
+export function crestGround(segments) {
+  const ground = meshGround(segments);
+  return (x, z) => ground(x, z) + CREST.H * crestRise(Math.hypot(x - C.x, z - C.y));
+}
+
+/**
+ * The crest, in the terrain's own material, on the ground as drawn (segments: the terrain's grid). Its flanks
+ * are rock; toward its foot its cover becomes the ground's own, and it lies just under the drawn ground, so it
+ * rises out of the mountain without an edge. returns { mesh, at(x, z) } (at: the height of the ground, crest
+ * included, where his feet stand).
+ */
+export function createCrest(segments, material, { phone = false } = {}) {
+  const ground = meshGround(segments);
+  const grid = meshLerp(segments);
+  const { RC, H } = CREST;
+  const at = crestGround(segments);
+  const NR = phone ? 22 : 34;
+  const NS = phone ? 44 : 80;
+  const R = RC + 0.8;
+  const positions = [];
+  const sinks = [];
+  const blend = [];
+  const splats = [];
+  // the terrain's own shading normal (its vertex normals average the faces round each corner of its grid)
+  const E = 3;
+  const groundNormal = (x, z) => {
+    const v = new THREE.Vector3(height(x - E, z) - height(x + E, z), 2 * E, height(x, z - E) - height(x, z + E));
+    return v.normalize().toArray();
+  };
+  const lump = (x, z) => Math.sin(x * 0.83 + z * 0.37) * Math.sin(z * 0.71 - x * 0.29) + 0.5 * Math.sin(x * 1.9 - z * 1.3) * Math.sin(z * 2.2 + x * 0.6);
+  const smooth01 = (a, b, t) => {
+    const k = Math.min(1, Math.max(0, (t - a) / (b - a)));
+    return k * k * (3 - 2 * k);
+  };
+  for (let i = 0; i <= NR; i++) {
+    const r = R * (i / NR);
+    for (let j = 0; j < NS; j++) {
+      const a = (j / NS) * Math.PI * 2;
+      const x = C.x + Math.cos(a) * r;
+      const z = C.y + Math.sin(a) * r;
+      const s = crestRise(r);
+      // rough between the foot and the flat top (where he stands it is level)
+      const rough = 4 * s * (1 - s);
+      let y = ground(x, z) + H * s + 0.55 * rough * lump(x, z) + 0.25 * rough * Math.sin(H * s * 2.6);
+      positions.push(x, y, z);
+      // at the foot it lies a little under the drawn ground, and past the foot it sinks away, so it rises out of
+      // the ground with no edge or sliver showing (the sinking is applied after the shading normals are found,
+      // and at the foot those become the ground's own, so no dark rim of shading shows where it meets the ground)
+      sinks.push(0.3 * (1 - s) ** 3 + (r > RC ? 0.6 * ((r - RC) / (R - RC)) : 0));
+      blend.push(smooth01(0.04, 0.4, s), ...grid(x, z, groundNormal));
+      // its cover: the ground's own at the foot, as the terrain paints it there, going to rock up the flanks
+      const own = grid(x, z, groundSplat);
+      const k = smooth01(0.12, 0.6, s);
+      const rock = [0.05, 0.4, 0, 0.55]; // (a weathered rock, as the mountain's own slopes)
+      splats.push(...own.map((v, n) => v * (1 - k) + rock[n] * k));
+    }
+  }
+  const index = [];
+  for (let i = 0; i < NR; i++) {
+    for (let j = 0; j < NS; j++) {
+      const a = i * NS + j;
+      const b = i * NS + ((j + 1) % NS);
+      index.push(a, a + NS, b, b, a + NS, b + NS);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setAttribute("splat", new THREE.Float32BufferAttribute(splats, 4));
+  geometry.setIndex(index);
+  geometry.computeVertexNormals();
+  const pos = geometry.attributes.position;
+  const nor = geometry.attributes.normal;
+  const n = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    const [k, gx, gy, gz] = blend.slice(i * 4, i * 4 + 4);
+    n.fromBufferAttribute(nor, i).multiplyScalar(k).add(new THREE.Vector3(gx, gy, gz).multiplyScalar(1 - k)).normalize();
+    nor.setXYZ(i, n.x, n.y, n.z);
+    pos.setY(i, pos.getY(i) - sinks[i]);
+  }
+  geometry.computeBoundingSphere();
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.receiveShadow = true;
+  return { mesh, at };
+}
+
+/**
+ * The stones of fire, a full ring on the summit (Ezekiel 28:14), burning from within, each set on the ground as
+ * drawn (the kit sets them on height()), each with its glow. Adds them to L. returns { fire (the fire's
+ * uniforms), light (the stones' light), stonesAt: [{ x, z, glow }] }.
+ */
+export function summitStones(L, ground) {
+  const fireStones = createStonesOfFire({ center: C, radius: RS, count: COUNT, inner: true });
+  L.add(fireStones);
+  const stonesAt = Array.from({ length: COUNT }, (_, i) => {
+    const a = (i / COUNT) * Math.PI * 2;
+    const x = C.x + Math.cos(a) * RS;
+    const z = C.y + Math.sin(a) * RS;
+    const s = glowSprite(0xff6418, 7, 0.4);
+    s.position.set(x, ground(x, z) + 1.0, z);
+    L.add(s);
+    return { x, z, glow: s, drop: ground(x, z) - height(x, z) };
+  });
+  const geo = fireStones.children.find((o) => o.isMesh).geometry;
+  const pos = geo.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const a = Math.atan2(pos.getZ(i) - C.y, pos.getX(i) - C.x);
+    const k = ((Math.round(a / ((Math.PI * 2) / COUNT)) % COUNT) + COUNT) % COUNT;
+    pos.setY(i, pos.getY(i) + stonesAt[k].drop);
+  }
+  pos.needsUpdate = true;
+  geo.computeBoundingSphere();
+  geo.computeBoundingBox();
+  return { fire: fireStones.userData.uniforms, light: fireStones.userData.light, stonesAt };
 }

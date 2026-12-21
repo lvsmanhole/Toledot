@@ -22,33 +22,15 @@
 
 import * as THREE from "three";
 
-import { music } from "../../audio.js";
 import { anointedCherub } from "../../kit/cherub.js";
 import { cameraRig, glowSprite, lerp, pulse, sramp } from "../../kit/common.js";
 import { createLandscape } from "../../kit/landscape.js";
-import { createStonesOfFire, height } from "../../kit/mountain.js";
 import { rng } from "../../engine/noise.js";
-import { gardenOfGod, keepAbove, meshGround } from "../garden-of-god.js";
+import { C, CREST, F, P0, RS, RW, beatLight, createCrest, crestGround, gardenOfGod, keepAbove, meshGround, summitStones, turn } from "../garden-of-god.js";
 
-// the summit, the ring of the stones of fire and where he stood, as the covering scene left them
-const C = new THREE.Vector2(-152, 60);
-const F = new THREE.Vector2(0.95, 0.31).normalize();
-const RW = 15;
-const RS = 22;
-const COUNT = 24;
-const P0 = new THREE.Vector2(C.x + F.x * RW, C.y + F.y * RW);
-const turn = (v, a) => new THREE.Vector2(v.x * Math.cos(a) - v.y * Math.sin(a), v.x * Math.sin(a) + v.y * Math.cos(a));
+// the summit, the ring of the stones of fire, the crest and where he stood are the covering scene's (shared
+// through ../garden-of-god.js)
 const clamp01 = (x) => Math.min(1, Math.max(0, x));
-
-// the crest of the summit: a tor of the mountain's own rock within the ring, its top at the ring's centre, the
-// highest ground on the holy mountain; it begins inside where he walked (RC < RW)
-const RC = 13.5;
-const TOP = 2.4;
-const H = 5.6;
-const rise = (r) => {
-  const s = clamp01((RC - r) / (RC - TOP));
-  return s * s * (3 - 2 * s);
-};
 
 // the climb: from where he stood (P0) to the crest (C), rel CL0 to CL1, setting out and arriving gently
 const CL0 = 12;
@@ -74,9 +56,6 @@ const spike = (rel) => pulse(rel, 20.6, 21.0, 21.15, 21.55); // the bloom at the
 const defiled = (rel) => sramp(rel, 25.8, 29.5);
 const sullenAt = (rel) => 0.5 * sramp(rel, 6, 10) + 0.5 * defiled(rel); // the stones: gold, dimmed, sullen
 const pipesAt = (rel) => (1 - faltered(rel)) * lerp(1, 0.85, pulse(rel, 5.5, 6.5, 10.5, 11.5)) * (1 - sramp(rel, 25.6, 27.6));
-
-// the light of the music; with reduced motion the same beat, softer, on a steady glow
-const beatLight = (time, level, reducedMotion) => (reducedMotion ? 0.2 * level + 0.5 * music(time, level) : music(time, level));
 
 // the motes of light drawn in from all round into his midst: each comes in on a spiral to his breast and goes
 // out there; the phase of each is time (or, with reduced motion, rel), so nothing accumulates
@@ -125,7 +104,7 @@ export function create(ctx) {
   const phone = Boolean(ctx.mobile);
   const low = ctx.quality === "low";
   const ground = meshGround(phone ? 120 : low ? 170 : 280);
-  const crestAt = (x, z) => ground(x, z) + H * rise(Math.hypot(x - C.x, z - C.y));
+  const crestAt = crestGround(phone ? 120 : low ? 170 : 280);
   const y0 = ground(P0.x, P0.y);
   const yTop = crestAt(C.x, C.y);
 
@@ -196,83 +175,14 @@ export function create(ctx) {
     [[C.x, C.y], world(keys[keys.length - 4], atTop)[1], 16],
   ].map(([a, p, r]) => [a, [p[0], p[2]], r]);
   const garden = gardenOfGod(L, ctx, { clear: [[C.x, C.y, 64]], sight });
-
-  // ---- the crest: a disc of the mountain's own ground, in the terrain's own material, raised to a tor
-  {
-    const NR = phone ? 22 : 34;
-    const NS = phone ? 44 : 80;
-    const R = RC + 1.6;
-    const positions = [];
-    const splats = [];
-    const lump = (x, z) => Math.sin(x * 0.83 + z * 0.37) * Math.sin(z * 0.71 - x * 0.29) + 0.5 * Math.sin(x * 1.9 - z * 1.3) * Math.sin(z * 2.2 + x * 0.6);
-    for (let i = 0; i <= NR; i++) {
-      const r = R * (i / NR);
-      for (let j = 0; j < NS; j++) {
-        const a = (j / NS) * Math.PI * 2;
-        const x = C.x + Math.cos(a) * r;
-        const z = C.y + Math.sin(a) * r;
-        const s = rise(r);
-        // rough between the foot and the flat top, where he stands it is level; past the foot it sinks under
-        const rough = 4 * s * (1 - s);
-        let y = ground(x, z) + H * s + 0.55 * rough * lump(x, z) + 0.25 * rough * Math.sin(H * s * 2.6);
-        // (and at the foot it lies a little under the drawn ground, which is flat between the grid's corners
-        // where meshGround is curved, so no sliver of it shows through)
-        y -= 0.35 * (1 - s) ** 3;
-        if (r > RC) y -= 0.9 * ((r - RC) / (R - RC));
-        positions.push(x, y, z);
-        const rock = clamp01((s - 0.08) * 2.6); // (at the foot, where it meets the ground, the ground's own cover)
-        const dry = clamp01((y - 18) / 30);
-        splats.push((1 - rock) * (1 - dry), (1 - rock) * dry, 0, rock);
-      }
-    }
-    const index = [];
-    for (let i = 0; i < NR; i++) {
-      for (let j = 0; j < NS; j++) {
-        const a = i * NS + j;
-        const b = i * NS + ((j + 1) % NS);
-        const c = a + NS;
-        const d = b + NS;
-        index.push(a, c, b, b, c, d);
-      }
-    }
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-    geometry.setAttribute("splat", new THREE.Float32BufferAttribute(splats, 4));
-    geometry.setIndex(index);
-    geometry.computeVertexNormals();
-    const crest = new THREE.Mesh(geometry, garden.terrain.material);
-    crest.receiveShadow = true;
-    L.add(crest);
-  }
+  // the crest of the summit, where he will stand highest
+  const crest = createCrest(phone ? 120 : low ? 170 : 280, garden.terrain.material, { phone });
+  L.add(crest.mesh);
 
   // ---- the stones of fire, the full ring, burning from within, as he left them
-  const fireStones = createStonesOfFire({ center: C, radius: RS, count: COUNT, inner: true });
-  L.add(fireStones);
-  const fire = fireStones.userData.uniforms;
-  const fireLight = fireStones.userData.light;
+  const { fire, light: fireLight, stonesAt } = summitStones(L, ground);
   const GLOW_GOLD = new THREE.Color(0xff6418);
   const GLOW_SULLEN = new THREE.Color(0x7a1004);
-  const stonesAt = Array.from({ length: COUNT }, (_, i) => {
-    const a = (i / COUNT) * Math.PI * 2;
-    const x = C.x + Math.cos(a) * RS;
-    const z = C.y + Math.sin(a) * RS;
-    const s = glowSprite(0xff6418, 7, 0.4);
-    s.position.set(x, ground(x, z) + 1.0, z);
-    L.add(s);
-    return { x, z, glow: s, drop: ground(x, z) - height(x, z) };
-  });
-  {
-    const geo = fireStones.children.find((o) => o.isMesh).geometry;
-    const pos = geo.attributes.position;
-    for (let i = 0; i < pos.count; i++) {
-      const a = Math.atan2(pos.getZ(i) - C.y, pos.getX(i) - C.x);
-      const k = ((Math.round(a / ((Math.PI * 2) / COUNT)) % COUNT) + COUNT) % COUNT;
-      pos.setY(i, pos.getY(i) + stonesAt[k].drop);
-    }
-    pos.needsUpdate = true;
-    geo.computeBoundingSphere();
-    geo.computeBoundingBox();
-  }
 
   // ---- him
   const cherub = anointedCherub({ detail: phone ? "low" : "high" });
@@ -326,6 +236,7 @@ export function create(ctx) {
   };
 
   const here = new THREE.Vector3();
+  const behind = new THREE.Vector3();
   const camPos = new THREE.Vector3();
   const camLook = new THREE.Vector3();
   const sunWhite = new THREE.Color(1, 1, 1);
@@ -350,7 +261,7 @@ export function create(ctx) {
     camera.position.copy(camPos);
     camera.lookAt(camLook);
     keepAbove(camera, 1.6);
-    if (Math.hypot(camera.position.x - C.x, camera.position.z - C.y) < RC) camera.position.y = Math.max(camera.position.y, crestAt(camera.position.x, camera.position.z) + 1.6);
+    if (Math.hypot(camera.position.x - C.x, camera.position.z - C.y) < CREST.RC) camera.position.y = Math.max(camera.position.y, crestAt(camera.position.x, camera.position.z) + 1.6);
     const toSun = Math.max(0, camera.getWorldDirection(veilDir).dot(state.atmosphere.sunDir));
     const close = 1 - sramp(rel, 5.0, 7.2);
     garden.update(state, lerp(0.3, 0.15, close) * (1 - 0.5 * toSun));
@@ -380,7 +291,7 @@ export function create(ctx) {
     coverMat.roughness = Math.min(1, coverMat.roughness + 0.12 * close);
 
     // the halo: warm with the beat, in pride white, tighter, harder
-    halo.position.set(me.x, me.y + 8.5, me.z).addScaledVector(new THREE.Vector3(-Math.sin(me.yaw), 0, -Math.cos(me.yaw)), 2.5);
+    halo.position.set(me.x, me.y + 8.5, me.z).addScaledVector(behind.set(-Math.sin(me.yaw), 0, -Math.cos(me.yaw)), 2.5);
     halo.material.color.copy(HALO_GOLD).lerp(HALO_WHITE, pride);
     halo.material.opacity = ((0.05 + 0.1 * m) * (1 - pride) + 0.11 * pride * (1 - 0.6 * d)) * (1 - 0.7 * close);
     halo.scale.setScalar((30 - 13 * pride) * (1 + (reducedMotion ? 0 : 0.08 * m)));
