@@ -672,61 +672,143 @@ function greatWing(span, { segs = 5, scale = 1 } = {}) {
 }
 
 // ---------------------------------------------------------------- the four faces, one head
+// "they four had the face of a man, and the face of a lion, on the right side: and they four had the face of
+// an ox on the left side; they four also had the face of an eagle" (Ezekiel 1:10). One head, a face to each
+// quarter, each in strong relief so that it reads in silhouette from a three-quarter view: the man before
+// (+z), the lion on his right (-x), the ox on his left (+x), the eagle behind (-z). Each face is built facing
+// +z and turned to its quarter, and kept within its quarter (within 45 degrees either side) so that no face
+// runs into the next. The ox has no horns. Returns { faces (gold), dark (eyes, nostrils, mouths), circlet }.
 function fourFaces(detail) {
-  const s = detail ? 1 : 0.6;
-  const sph = (r, w = 20, h = 16) => new THREE.SphereGeometry(r, Math.max(8, Math.round(w * s)), Math.max(6, Math.round(h * s)));
-  const at = (g, x, y, z) => { g.translate(x, y, z); return g; };
-  // the man, before (+z): brow, eyes set deep, straight nose, mouth, a short beard
+  const s = detail ? 1 : 0.55;
+  const seg = (n) => Math.max(6, Math.round(n * s));
+  // an ellipsoid of radii (rx, ry, rz) at (x, y, z), tilted about x then z
+  const ell = (rx, ry, rz, x, y, z, tx = 0, tz = 0, w = 18, h = 14) => {
+    const g = new THREE.SphereGeometry(1, seg(w), seg(h));
+    g.scale(rx, ry, rz);
+    if (tx) g.rotateX(tx);
+    if (tz) g.rotateZ(tz);
+    g.translate(x, y, z);
+    return g;
+  };
+  const box = (w, h, d, x, y, z, tx = 0) => {
+    const g = new THREE.BoxGeometry(w, h, d);
+    if (tx) g.rotateX(tx);
+    g.translate(x, y, z);
+    return g;
+  };
+
+  // ---- the man, before: a calm face, a straight brow, the nose, lips, and a beard in bands
   const man = [];
-  { const f = sph(0.25); f.scale(0.95, 1.18, 0.7); man.push(at(f, 0, 0, 0.18)); }
-  { const b = new THREE.BoxGeometry(0.34, 0.06, 0.08); b.rotateX(-0.25); man.push(at(b, 0, 0.1, 0.33)); }
-  { const n = new THREE.ConeGeometry(0.045, 0.16, 6); n.rotateX(Math.PI / 2 + 0.35); man.push(at(n, 0, -0.01, 0.38)); }
-  { const l = new THREE.BoxGeometry(0.11, 0.025, 0.03); man.push(at(l, 0, -0.12, 0.34)); }
-  { const d = new THREE.ConeGeometry(0.15, 0.32, 10); d.rotateX(Math.PI - 0.2); man.push(at(d, 0, -0.27, 0.25)); }
-  for (const x of [-0.07, 0.07]) { const e = sph(0.028, 8, 6); e.scale(1.3, 0.7, 0.6); man.push(at(e, x, 0.04, 0.33)); }
-  // the lion, on the right side (built facing +z, turned to -x): a broad muzzle and a great mane
+  const manDark = [];
+  man.push(ell(0.17, 0.22, 0.13, 0, 0.0, 0.2)); // the face
+  man.push(ell(0.17, 0.035, 0.05, 0, 0.075, 0.31)); // the brow
+  man.push(box(0.055, 0.15, 0.07, 0, -0.005, 0.33, -0.28)); // the nose, its ridge standing out
+  man.push(ell(0.035, 0.02, 0.025, 0, -0.08, 0.355)); // its tip
+  man.push(ell(0.065, 0.016, 0.03, 0, -0.118, 0.318)); // the upper lip
+  man.push(ell(0.055, 0.016, 0.03, 0, -0.145, 0.312)); // the lower lip
+  manDark.push(ell(0.07, 0.006, 0.02, 0, -0.131, 0.322)); // the line of the mouth
+  for (const x of [-0.07, 0.07]) {
+    man.push(ell(0.05, 0.02, 0.03, x, 0.04, 0.3)); // the lids
+    manDark.push(ell(0.032, 0.014, 0.02, x, 0.025, 0.306)); // the eyes
+    man.push(ell(0.035, 0.06, 0.03, x * 2.4, 0.0, 0.2)); // the ears
+  }
+  // the beard, squared and dressed in rows, as the kings were carved
+  for (let i = 0; i < 4; i++) {
+    const w = 0.24 - i * 0.03;
+    man.push(box(w, 0.055, 0.1, 0, -0.19 - i * 0.065, 0.25 - i * 0.012, 0.1));
+  }
+  // the hair, in rows over the brow and down the sides of the face
+  for (let i = 0; i < 3; i++) man.push(ell(0.19 - i * 0.015, 0.028, 0.08, 0, 0.13 + i * 0.045, 0.2 - i * 0.03));
+
+  // ---- the lion, on the right side: a broad muzzle, the nose, and a heavy ruff of mane about the face
   const lion = [];
-  { const f = sph(0.24); f.scale(1, 0.95, 0.8); lion.push(at(f, 0, 0, 0.16)); }
-  { const m = sph(0.13); m.scale(1.25, 0.85, 1.1); lion.push(at(m, 0, -0.08, 0.36)); }
-  { const n = sph(0.05, 8, 6); n.scale(1.4, 0.8, 0.8); lion.push(at(n, 0, -0.02, 0.47)); }
-  const mane = Math.round(22 * (detail ? 1 : 0.7));
-  for (let i = 0; i < mane; i++) {
-    const a = (i / mane) * Math.PI * 2;
-    for (const [rr, len, z] of [[0.3, 0.3, 0.06], [0.4, 0.26, -0.02]]) {
-      const t = new THREE.ConeGeometry(0.075, len, 5);
-      t.rotateX(-0.5);
-      t.rotateZ(-a);
-      lion.push(at(t, Math.sin(a) * rr, Math.cos(a) * rr - 0.02, z));
+  const lionDark = [];
+  lion.push(ell(0.17, 0.18, 0.14, 0, 0.02, 0.18)); // the head
+  lion.push(ell(0.15, 0.1, 0.13, 0, -0.07, 0.31)); // the muzzle, broad
+  lion.push(ell(0.06, 0.045, 0.04, 0, -0.03, 0.43)); // the nose pad
+  lion.push(ell(0.1, 0.05, 0.07, 0, -0.17, 0.3)); // the jaw
+  lion.push(ell(0.16, 0.035, 0.05, 0, 0.07, 0.3)); // the brow
+  for (const x of [-0.07, 0.07]) {
+    lionDark.push(ell(0.03, 0.016, 0.02, x, 0.04, 0.31));
+    lionDark.push(ell(0.014, 0.01, 0.012, x * 0.35, -0.045, 0.465)); // the nostrils
+    lion.push(ell(0.06, 0.05, 0.04, x * 0.8, -0.075, 0.39)); // the whisker pads
+  }
+  // the ruff: three rows of locks lying outward round the face, narrow at the sides (within the quarter),
+  // deep above and below
+  const rows = detail ? [[0.3, 0.08, 20], [0.38, 0.03, 18], [0.45, -0.02, 14]] : [[0.32, 0.07, 12], [0.42, 0.0, 10]];
+  for (const [r, z, n] of rows) {
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      const lx = Math.sin(a) * r * 0.45;
+      const ly = Math.cos(a) * r * (Math.cos(a) > 0 ? 0.6 : 1) - 0.04; // (low over the head: a ruff, not a crest)
+      const lock = new THREE.SphereGeometry(1, seg(8), seg(6));
+      lock.scale(0.055, 0.13, 0.05);
+      lock.rotateZ(-a);
+      lock.translate(lx, ly, z + 0.06);
+      lion.push(lock);
     }
   }
-  for (const x of [-0.17, 0.17]) lion.push(at(sph(0.055, 8, 6), x, 0.24, 0.12));
-  // the ox, on the left side (built facing +z, turned to +x): a long broad muzzle, wide ears; no horns
+
+  // ---- the ox, on the left side: a broad flat brow, a long face down to a wide muzzle with nostrils, large
+  // ears out to the side, a curled forelock; no horns
   const ox = [];
-  { const f = sph(0.23); f.scale(1, 1.05, 0.9); ox.push(at(f, 0, 0.04, 0.14)); }
-  { const m = new THREE.CylinderGeometry(0.15, 0.17, 0.3, Math.round(14 * s)); m.rotateX(Math.PI / 2 - 0.25); m.scale(1.2, 1, 1); ox.push(at(m, 0, -0.1, 0.36)); }
-  { const n = sph(0.12); n.scale(1.45, 0.75, 0.6); ox.push(at(n, 0, -0.16, 0.5)); }
+  const oxDark = [];
+  ox.push(ell(0.17, 0.17, 0.13, 0, 0.04, 0.16)); // the head
+  ox.push(box(0.3, 0.1, 0.1, 0, 0.1, 0.27)); // the brow, broad and flat
+  ox.push(ell(0.13, 0.25, 0.1, 0, -0.1, 0.3, -0.3)); // the long face, leaning forward as it comes down
+  ox.push(ell(0.15, 0.085, 0.1, 0, -0.29, 0.39)); // the muzzle, wide and deep
+  for (let i = 0; i < 5; i++) ox.push(ell(0.035, 0.03, 0.03, (i - 2) * 0.05, 0.16 + 0.01 * (i % 2), 0.31)); // the forelock, curled
   for (const x of [-1, 1]) {
-    const e = sph(0.08, 10, 8); e.scale(1.9, 0.6, 0.35); e.rotateZ(x * 0.35); ox.push(at(e, x * 0.3, 0.14, 0.08));
-    const brow = sph(0.05, 8, 6); brow.scale(1.4, 0.7, 0.8); ox.push(at(brow, x * 0.1, 0.12, 0.3));
+    oxDark.push(ell(0.035, 0.018, 0.03, x * 0.065, -0.31, 0.475, 0.5)); // the nostrils, on the front of the muzzle
+    oxDark.push(ell(0.028, 0.02, 0.02, x * 0.13, 0.04, 0.28)); // the eyes, set wide, at the sides of the brow
+    ox.push(ell(0.035, 0.025, 0.03, x * 0.13, 0.065, 0.28)); // their lids
+    // the ears, large, standing out to the side of the brow and drooping a little
+    ox.push(ell(0.11, 0.05, 0.025, x * 0.22, 0.07, 0.2, 0, x * -0.4));
   }
-  // the eagle, behind (built facing +z, turned to -z): a great hooked beak, a fierce brow, swept crest
+
+  // ---- the eagle, behind: a great hooked beak, a fierce brow, and a crown of short feathers swept back
   const eagle = [];
-  { const f = sph(0.24); f.scale(0.9, 1, 0.9); eagle.push(at(f, 0, 0.02, 0.14)); }
-  { const b = new THREE.ConeGeometry(0.085, 0.3, 8); b.rotateX(Math.PI / 2); eagle.push(at(b, 0, -0.02, 0.44)); }
-  { const h = new THREE.ConeGeometry(0.05, 0.14, 6); h.rotateX(Math.PI - 0.3); eagle.push(at(h, 0, -0.1, 0.56)); }
-  { const br = new THREE.BoxGeometry(0.3, 0.05, 0.08); br.rotateX(-0.4); eagle.push(at(br, 0, 0.1, 0.32)); }
-  for (let i = 0; i < 7; i++) {
-    const c = new THREE.ConeGeometry(0.05, 0.3, 5);
-    c.rotateX(-Math.PI / 2 - 0.5);
-    eagle.push(at(c, (i - 3) * 0.06, 0.2 - Math.abs(i - 3) * 0.02, -0.02));
+  const eagleDark = [];
+  eagle.push(ell(0.16, 0.18, 0.15, 0, 0.02, 0.18)); // the head
+  eagle.push(ell(0.17, 0.035, 0.06, 0, 0.08, 0.28)); // the brow
+  {
+    const beak = new THREE.ConeGeometry(0.085, 0.28, seg(12));
+    beak.rotateX(Math.PI / 2);
+    beak.scale(0.9, 1.1, 1);
+    beak.translate(0, -0.02, 0.42);
+    eagle.push(beak);
+    const hook = new THREE.ConeGeometry(0.035, 0.12, seg(8));
+    hook.rotateX(Math.PI);
+    hook.translate(0, -0.09, 0.54);
+    eagle.push(hook);
+    eagle.push(ell(0.08, 0.05, 0.06, 0, 0.0, 0.33)); // the cere
   }
+  for (const x of [-0.08, 0.08]) eagleDark.push(ell(0.032, 0.026, 0.02, x, 0.04, 0.3));
+  // the feathered crown: short rounded feathers in rows, lying back over the head (not raised as spikes)
+  for (let row = 0; row < 3; row++) {
+    const n = 5 - row;
+    for (let i = 0; i < n; i++) {
+      const x = (i - (n - 1) / 2) * 0.07;
+      const f = new THREE.SphereGeometry(1, seg(8), seg(6));
+      f.scale(0.035, 0.016, 0.075);
+      f.rotateX(0.2);
+      f.translate(x, 0.14 + row * 0.025, 0.2 - row * 0.06);
+      eagle.push(f);
+    }
+  }
+
   const turned = (parts, yaw) => { const g = merge(parts); g.rotateY(yaw); return g; };
-  // the crown of the head where the four meet, and a circlet: he is the anointed one
-  const crown = sph(0.3, 24, 18);
-  crown.scale(1, 1.05, 1);
+  // the head where the four meet, a little smaller than the faces so each stands out from it
+  const core = new THREE.SphereGeometry(0.22, seg(24), seg(18));
+  core.scale(1, 1.1, 1);
+  // the neck below it
+  const neck = new THREE.CylinderGeometry(0.17, 0.21, 0.3, seg(20));
+  neck.translate(0, -0.3, 0);
   return {
-    faces: merge([turned(man, 0), turned(lion, -Math.PI / 2), turned(ox, Math.PI / 2), turned(eagle, Math.PI), crown]),
-    circlet: band(0.31, 0.2, 0.025, 1, 1, Math.round(40 * s)),
+    faces: merge([turned(man, 0), turned(lion, -Math.PI / 2), turned(ox, Math.PI / 2), turned(eagle, Math.PI), core, neck]),
+    dark: merge([turned(manDark, 0), turned(lionDark, -Math.PI / 2), turned(oxDark, Math.PI / 2), turned(eagleDark, Math.PI)]),
+    // a modest circlet above the brows: he is the anointed one
+    circlet: band(0.25, 0.25, 0.02, 1, 1, Math.round(40 * s)),
   };
 }
 
@@ -896,12 +978,16 @@ export function anointedCherub({ scale = 2.2, seed = 11, detail = "high" } = {})
   // ---- the head, four faces in one, on a strong neck
   const head = fourFaces(hi);
   const headMesh = new THREE.Mesh(head.faces, faceMat);
-  headMesh.position.y = 4.78;
-  headMesh.scale.setScalar(1.15);
+  headMesh.position.y = 4.86;
+  headMesh.scale.setScalar(1.3);
   body.add(headMesh);
+  const headDark = new THREE.Mesh(head.dark, recess); // eyes, nostrils, the line of the mouth
+  headDark.position.copy(headMesh.position);
+  headDark.scale.setScalar(1.3);
+  body.add(headDark);
   const circlet = new THREE.Mesh(head.circlet, brass);
   circlet.position.copy(headMesh.position);
-  circlet.scale.setScalar(1.15);
+  circlet.scale.setScalar(1.3);
   body.add(circlet);
 
   // ---- the hands of a man under the wings, on the four sides (1:8): sleeves from the shoulders

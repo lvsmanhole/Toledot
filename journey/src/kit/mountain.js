@@ -235,8 +235,9 @@ export function createJewels(low, random) {
 // ember-orange to white-hot, flickering with uniforms.uTime (a scene holds it at 0 for reduced motion);
 // uniforms.uHeat scales the fire.
 function innerFireMaterial() {
-  // uFlare (x, z, radius, amount): a stone burns brighter where something passes near it (0 = none)
-  const uniforms = { uTime: { value: 0 }, uHeat: { value: 1 }, uFlare: { value: new THREE.Vector4(0, 0, 1, 0) } };
+  // uFlare (x, z, radius, amount): a stone burns brighter where something passes near it (0 = none);
+  // uWhite: how far the hottest cracks go to white (1 = all the way; less keeps them ember-orange to gold)
+  const uniforms = { uTime: { value: 0 }, uHeat: { value: 1 }, uFlare: { value: new THREE.Vector4(0, 0, 1, 0) }, uWhite: { value: 1 } };
   const mat = new THREE.MeshStandardMaterial({ color: 0x17100c, roughness: 0.85, metalness: 0, emissive: 0xffffff, emissiveIntensity: 1 });
   mat.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
@@ -244,7 +245,7 @@ function innerFireMaterial() {
       .replace("#include <common>", "#include <common>\nvarying vec3 vFire;")
       .replace("#include <begin_vertex>", "#include <begin_vertex>\nvFire = position;");
     shader.fragmentShader = shader.fragmentShader
-      .replace("#include <common>", `#include <common>\nvarying vec3 vFire;\nuniform float uTime, uHeat;\nuniform vec4 uFlare;\n${NOISE}`)
+      .replace("#include <common>", `#include <common>\nvarying vec3 vFire;\nuniform float uTime, uHeat, uWhite;\nuniform vec4 uFlare;\n${NOISE}`)
       .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
         {
           vec3 p = vFire * 1.7;
@@ -256,7 +257,7 @@ function innerFireMaterial() {
           float fd = length(vFire.xz - uFlare.xy) / uFlare.z;
           h *= 1.0 + uFlare.w * exp(-fd * fd);
           vec3 heat = mix(vec3(0.6, 0.08, 0.01), vec3(1.0, 0.42, 0.08), smoothstep(0.1, 0.6, h));
-          heat = mix(heat, vec3(1.0, 0.86, 0.62), smoothstep(0.7, 1.0, h));
+          heat = mix(heat, vec3(1.0, 0.86, 0.62), smoothstep(0.7, 1.0, h) * uWhite);
           totalEmissiveRadiance = heat * h * 2.4;
         }`);
   };

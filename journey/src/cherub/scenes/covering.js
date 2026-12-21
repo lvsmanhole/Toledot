@@ -96,13 +96,13 @@ export function create(ctx) {
   };
   // the following view in the walk: outside the ring, a little ahead of him, above
   const follower = (a, y, out = new THREE.Vector3()) => {
-    const ca = a + 0.5;
-    const cx = C.x + Math.cos(ca) * 44;
-    const cz = C.y + Math.sin(ca) * 44;
-    return out.set(cx, Math.max(ground(cx, cz) + 3, y + 11), cz);
+    const ca = a + 0.45;
+    const cx = C.x + Math.cos(ca) * 52;
+    const cz = C.y + Math.sin(ca) * 52;
+    return out.set(cx, Math.max(ground(cx, cz) + 3, y + 12), cz);
   };
   const end = follower(A0 + Math.PI * 2, y0);
-  const walkEnd = [W1, [end.x, end.y, end.z], [P0.x, y0 + 0.5, P0.y], 46];
+  const walkEnd = [W1, [end.x, end.y, end.z], [P0.x, y0 + 1, P0.y], 46];
   // his head is at about 10.5 above his feet, the breastplate at 6.6, the up wings reach to 14.7
   const keys = [
     // perfect in beauty: a slow orbit, rising, to his head at three-quarter
@@ -112,20 +112,20 @@ export function create(ctx) {
     view(7.2, -0.35, 13 * far, 9.2, 7.6, 38),
     // between the words, his head close, from a little below and on the side away from the sun: the man
     // before, the ox on the left side
-    view(8.1, -0.55, 12.5 * far, 9.8, 9.4, 34),
-    view(8.9, -0.6, 12.7 * far, 9.8, 9.4, 34),
+    view(8.1, -0.72, 9.5 * far, 10.6, 10.0, 30),
+    view(8.9, -0.78, 9.7 * far, 10.6, 10.0, 30),
     // the anointed cherub that covereth: beneath the wings as they open over the view
-    view(10.6, 0.28, 11.5 * far, 4.2, 10, 52),
-    view(12.6, 0.08, 10 * far, 3.2, 11.4, 58),
-    view(14.6, -0.02, 9.6 * far, 3.0, 11.6, 58),
+    ...(phone
+      ? [view(10.6, 0.24, 10.5, 3.6, 11.5, 60), view(12.6, 0.06, 8.6, 2.4, 13.4, 64), view(14.6, -0.02, 8.3, 2.2, 13.6, 64)]
+      : [view(10.6, 0.28, 11.5, 4.2, 10, 52), view(12.6, 0.08, 10, 3.2, 11.4, 58), view(14.6, -0.02, 9.6, 3.0, 11.6, 58)]),
     // the holy mountain of God: back and up, the summit above the mist
     hill(17.0, 0.5, 115, 52, -16, 42),
     hill(18.6, 0.56, 118, 54, -16, 42),
     // (the walk: a following view, below, takes over from here; this is where it leaves him)
     walkEnd,
     // perfect in thy ways: where he began, still
-    view(27.6, -0.18, 31, 6.2, 4.2, 44),
-    view(34, -0.12, 30, 6.2, 4.2, 44),
+    view(27.6, -0.18, 36, 6.2, 2.2, 44),
+    view(34, -0.12, 35, 6.2, 2.2, 44),
   ];
 
   const pipes = 1; // the music at its height
@@ -164,11 +164,24 @@ export function create(ctx) {
     const a = (i / COUNT) * Math.PI * 2;
     const x = C.x + Math.cos(a) * RS;
     const z = C.y + Math.sin(a) * RS;
-    const s = glowSprite(0xff7a28, 4.4, 0.3);
-    s.position.set(x, height(x, z) + 1.0, z);
+    const s = glowSprite(0xff6418, 7, 0.4);
+    s.position.set(x, ground(x, z) + 1.0, z);
     L.add(s);
-    return { x, z, glow: s };
+    return { x, z, glow: s, drop: ground(x, z) - height(x, z) };
   });
+  // the kit sets each stone on height(); here each sits on the ground as the coarse mesh draws it
+  {
+    const geo = fireStones.children.find((o) => o.isMesh).geometry;
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      const a = Math.atan2(pos.getZ(i) - C.y, pos.getX(i) - C.x);
+      const k = ((Math.round(a / ((Math.PI * 2) / COUNT)) % COUNT) + COUNT) % COUNT;
+      pos.setY(i, pos.getY(i) + stonesAt[k].drop);
+    }
+    pos.needsUpdate = true;
+    geo.computeBoundingSphere();
+    geo.computeBoundingBox();
+  }
 
   // the anointed cherub
   const cherub = anointedCherub({ detail: phone ? "low" : "high" });
@@ -178,7 +191,8 @@ export function create(ctx) {
   // his two great wings opened forward and on high, over the view (Exodus 25:20): from up-and-out, swung
   // forward about the shoulder, so their undersides are toward the view and the sun is on their backs
   const dUp = new THREE.Vector3(0.62, 0.78, -0.12).normalize();
-  const dOpen = new THREE.Vector3(0.5, 0.42, 0.76).normalize();
+  // (a phone's tall frame: they open less wide and more forward, so they spread over the top of it)
+  const dOpen = phone ? new THREE.Vector3(0.36, 0.5, 0.79).normalize() : new THREE.Vector3(0.5, 0.42, 0.76).normalize();
   const qOpen = new THREE.Quaternion().setFromUnitVectors(dUp, dOpen); // his left (+x); the right is mirrored
   const qOpenMirror = new THREE.Quaternion(qOpen.x, -qOpen.y, -qOpen.z, qOpen.w);
   const qIdentity = new THREE.Quaternion();
@@ -199,9 +213,9 @@ export function create(ctx) {
   const veil = new THREE.Mesh(
     new THREE.PlaneGeometry(1, 1),
     new THREE.ShaderMaterial({
-      uniforms: { uAmount: { value: 0 }, uAt: { value: 0.5 } },
+      uniforms: { uAmount: { value: 0 }, uAt: { value: 0.5 }, uWidth: { value: 0.14 } },
       vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-      fragmentShader: "varying vec2 vUv; uniform float uAmount, uAt; void main() { float d = (vUv.y - uAt) / 0.14; gl_FragColor = vec4(0.02, 0.012, 0.005, 0.55 * uAmount * exp(-d * d)); }",
+      fragmentShader: "varying vec2 vUv; uniform float uAmount, uAt, uWidth; void main() { float d = (vUv.y - uAt) / uWidth; gl_FragColor = vec4(0.02, 0.012, 0.005, 0.55 * uAmount * exp(-d * d)); }",
       transparent: true, depthTest: false, depthWrite: false, fog: false,
     }),
   );
@@ -244,7 +258,7 @@ export function create(ctx) {
     const follow = sramp(rel, 18.4, 20.4) * (1 - sramp(rel, 25.0, 27.4));
     if (follow > 0) {
       follower(me.a, me.y, walkPos);
-      walkLook.set(me.x, me.y + 0.5, me.z);
+      walkLook.set(me.x, me.y + 1, me.z);
       camPos.lerp(walkPos, follow);
       camLook.lerp(walkLook, follow);
       camera.position.copy(camPos);
@@ -291,19 +305,21 @@ export function create(ctx) {
     // ---- the stones of fire beat with the music, and flare as he passes
     const aloft = pulse(rel, 15.5, 17, 18.6, 20.2); // seen from far off, the ring shows by its glow
     const walking = sramp(rel, W0 - 0.5, W0 + 0.5) * (1 - sramp(rel, W1, W1 + 1.5));
-    fire.uHeat.value = 0.8 * (1 + 0.35 * m);
+    // in the full day the stones burn hotter than in the garden's morning, ember-orange to gold, never white
+    fire.uHeat.value = 1.45 * (1 + 0.3 * m);
+    fire.uWhite.value = 0.15;
     fire.uTime.value = reducedMotion ? 0 : time;
     fire.uFlare.value.set(me.x, me.z, 7.5, 0.4 + 1.0 * walking);
     for (const s of stonesAt) {
       const d = Math.hypot(s.x - me.x, s.z - me.z);
       const near = Math.exp(-((d / 7.5) ** 2));
-      s.glow.material.opacity = (0.22 + 0.4 * aloft) * (1 + 0.6 * m) + near * (0.25 + 0.6 * walking);
-      s.glow.scale.setScalar(4.4 * (1 + 0.5 * near * walking));
+      s.glow.material.opacity = Math.min(1, (0.42 + 0.35 * aloft) * (1 + 0.5 * m) + near * (0.25 + 0.5 * walking));
+      s.glow.scale.setScalar(7 * (1 + 1.0 * aloft) * (1 + 0.45 * near * walking));
     }
     // the stones' light goes with him, among the stones nearest him, low
     const ox = C.x + Math.cos(me.a) * (RS - 1.5);
     const oz = C.y + Math.sin(me.a) * (RS - 1.5);
-    fireLight.position.set(ox, height(ox, oz) + 1.6, oz);
+    fireLight.position.set(ox, ground(ox, oz) + 1.6, oz);
     fireLight.intensity = 10 * (1 + 0.6 * m) + 30 * walking;
 
     // ---- the words over the gold
@@ -311,7 +327,10 @@ export function create(ctx) {
     veil.quaternion.copy(camera.quaternion);
     const vh = 2 * 0.3 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
     veil.scale.set(vh * Math.max(3, camera.aspect * 1.5), vh * 1.05, 1); // (wider than any frame)
-    veil.material.uniforms.uAmount.value = Math.min(1, captionOn(rel)) * (0.45 + 0.4 * close);
+    // (the title is tall, its reference far below the middle: a deeper, wider band under it)
+    const titled = pulse(rel, 8.8, 9.6, 14.6, 15.4);
+    veil.material.uniforms.uAmount.value = Math.min(1, captionOn(rel)) * Math.min(1, 0.45 + 0.4 * close + 0.3 * titled);
+    veil.material.uniforms.uWidth.value = 0.14 + 0.12 * titled;
     veil.visible = veil.material.uniforms.uAmount.value > 0.01;
 
     return {
