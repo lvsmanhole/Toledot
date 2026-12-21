@@ -99,14 +99,25 @@ function eagleHead() {
 }
 
 // ---------------------------------------------------------------- wings, built from overlapping feathers
-function wingGeometry(length) {
+// a long feather that tapers to a point, lying along +x from the origin
+function pointedFeather(len, w) {
+  const g = new THREE.BufferGeometry();
+  const h = w / 2;
+  const p = [0, -h * 0.7, 0, len * 0.72, -h, 0, len, 0, 0, len * 0.72, h, 0, 0, h * 0.7, 0];
+  g.setAttribute("position", new THREE.Float32BufferAttribute(p, 3));
+  g.setAttribute("normal", new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], 3));
+  g.setIndex([0, 1, 3, 0, 3, 4, 1, 2, 3]);
+  return g;
+}
+
+function wingGeometry(length, pointed = false) {
   const feathers = [];
-  const n = 11;
+  const n = pointed ? 15 : 11;
   for (let i = 0; i < n; i++) {
     const k = i / (n - 1);
     const len = length * (0.45 + 0.55 * Math.sin(k * Math.PI * 0.5 + 0.35));
-    const f = new THREE.PlaneGeometry(len, 0.32, 1, 1);
-    f.translate(len / 2, 0, 0);
+    const f = pointed ? pointedFeather(len, 0.36) : new THREE.PlaneGeometry(len, 0.32, 1, 1);
+    if (!pointed) f.translate(len / 2, 0, 0);
     f.rotateZ(-0.55 + k * 0.62); // fan of feathers
     f.translate(k * length * 0.12, -k * 0.5, k * 0.01);
     feathers.push(strip(f));
@@ -270,10 +281,13 @@ function coveringStones({ body, wings, legY, torsoRadius, seed }) {
  * reach sideways, so neighbours' tips can meet), seed;
  * stones: covered with the nine stones set in gold (Ezekiel 28:13), the breast clear of the hands;
  * pose: "ezekiel" (two wings up, two covering the body) or "covering" (all four spread wide and forward,
- * as over the mercy seat); wheel: false drops the wheel. The defaults are the creature of Ezekiel 1.
+ * as over the mercy seat); wheel: false drops the wheel; wingEyes: "wing" sets each wing's eyes on that
+ * wing, so they move with it (the default bakes them into the body's eyes at build time, as the Journey's
+ * creatures were made); feathers: "pointed" gives the wings long tapering feathers in place of square cards.
+ * The defaults are the creature of Ezekiel 1.
  * returns { group, set(show, time, reducedMotion, pixelRatio), parts } (parts: for anointedCherub)
  */
-export function livingCreature({ scale = 1, wheelSide = 1, wingsJoin = 1, seed = 1, stones = false, pose = "ezekiel", wheel: withWheel = true } = {}) {
+export function livingCreature({ scale = 1, wheelSide = 1, wingsJoin = 1, seed = 1, stones = false, pose = "ezekiel", wheel: withWheel = true, wingEyes = "body", feathers = "plain" } = {}) {
   const random = rng(seed);
   const group = new THREE.Group();
   const body = new THREE.Group();
@@ -345,7 +359,7 @@ export function livingCreature({ scale = 1, wheelSide = 1, wingsJoin = 1, seed =
   const wings = [];
   const shoulderY = legY + 2.45;
   for (const s of [-1, 1]) {
-    const up = new THREE.Mesh(wingGeometry(wingLen * (0.9 + 0.25 * wingsJoin)), metal);
+    const up = new THREE.Mesh(wingGeometry(wingLen * (0.9 + 0.25 * wingsJoin), feathers === "pointed"), metal);
     const upHolder = new THREE.Group();
     upHolder.name = s > 0 ? "wing-up-right" : "wing-up-left";
     upHolder.position.set(s * 0.4, shoulderY, -0.25);
@@ -353,7 +367,7 @@ export function livingCreature({ scale = 1, wheelSide = 1, wingsJoin = 1, seed =
     upHolder.add(up);
     body.add(upHolder);
     wings.push({ holder: upHolder, wing: up, side: s, kind: "up" });
-    const cover = new THREE.Mesh(wingGeometry(wingLen * 0.85), metal);
+    const cover = new THREE.Mesh(wingGeometry(wingLen * 0.85, feathers === "pointed"), metal);
     const coverHolder = new THREE.Group();
     coverHolder.name = s > 0 ? "wing-cover-right" : "wing-cover-left";
     coverHolder.position.set(s * 0.45, shoulderY - 0.1, 0.1);
@@ -375,11 +389,22 @@ export function livingCreature({ scale = 1, wheelSide = 1, wingsJoin = 1, seed =
   const eyePositions = [];
   body.updateMatrixWorld(true);
   const v = new THREE.Vector3();
+  const wingEyePoints = [];
   for (const { wing } of wings) {
     const p = wing.geometry.attributes.position;
+    const own = [];
     for (let i = 0; i < 26; i++) {
-      v.fromBufferAttribute(p, Math.floor(random() * p.count)).applyMatrix4(wing.matrixWorld);
-      eyePositions.push(v.x, v.y, v.z + 0.02);
+      v.fromBufferAttribute(p, Math.floor(random() * p.count));
+      if (wingEyes === "wing") own.push(v.x, v.y, v.z + 0.02);
+      else {
+        v.applyMatrix4(wing.matrixWorld);
+        eyePositions.push(v.x, v.y, v.z + 0.02);
+      }
+    }
+    if (own.length) {
+      const pts = eyePoints(own, 0.22);
+      wing.add(pts);
+      wingEyePoints.push(pts);
     }
   }
   for (let i = 0; i < 40; i++) {
@@ -434,7 +459,7 @@ export function livingCreature({ scale = 1, wheelSide = 1, wingsJoin = 1, seed =
       metal.emissiveIntensity = coal * 0.9;
       dark.emissiveIntensity = coal * 0.5;
       glow.intensity = show * (20 + 40 * coal);
-      for (const pts of w ? [bodyEyes, w.eyes] : [bodyEyes]) {
+      for (const pts of w ? [bodyEyes, ...wingEyePoints, w.eyes] : [bodyEyes, ...wingEyePoints]) {
         pts.material.uniforms.uTime.value = time;
         pts.material.uniforms.uShow.value = show;
         pts.material.uniforms.uPixelRatio.value = pixelRatio;
@@ -467,7 +492,7 @@ export function livingCreature({ scale = 1, wheelSide = 1, wingsJoin = 1, seed =
       bolt.visible = boltOn > 0.02;
       glow.intensity += boltOn * 200 * show;
     },
-    parts: { body, metal, dark, materials, legs, wings, legY, shoulderY, bodyEyes, coals, bolt, boltMat, glow, jewels },
+    parts: { body, metal, dark, materials, legs, wings, legY, shoulderY, bodyEyes, wingEyePoints, coals, bolt, boltMat, glow, jewels },
   };
 }
 
@@ -481,8 +506,8 @@ export function livingCreature({ scale = 1, wheelSide = 1, wingsJoin = 1, seed =
 const C = (...rgb) => new THREE.Color(...rgb);
 const BRONZE = C(0xb8823e);
 const BRONZE_GLOW = C(0x7a2c08);
-const GOLDEN = C(1.0, 0.8, 0.4);
-const GOLDEN_GLOW = C(0.95, 0.6, 0.18);
+const GOLDEN = C(1.0, 0.74, 0.32);
+const GOLDEN_GLOW = C(0.85, 0.45, 0.1);
 const WHITE_GOLD = C(1.0, 0.96, 0.85);
 const WHITE_GLOW = C(1.0, 0.93, 0.75);
 const CHAR = C(0.09, 0.075, 0.065);
@@ -500,10 +525,19 @@ const smooth = (x) => { const t = clamp01(x); return t * t * (3 - 2 * t); };
  * the group along the walk itself, walk is only the phase of the stride.
  */
 export function anointedCherub({ scale = 2.2, seed = 11 } = {}) {
-  const creature = livingCreature({ scale, seed, stones: true, pose: "covering", wheel: false });
+  const creature = livingCreature({ scale, seed, stones: true, pose: "covering", wheel: false, wingEyes: "wing", feathers: "pointed" });
   const { group } = creature;
-  const { body, metal, dark, legs, wings, legY, bodyEyes, coals, boltMat, bolt, glow, jewels } = creature.parts;
+  const { body, metal, dark, legs, wings, legY, bodyEyes, wingEyePoints, coals, boltMat, bolt, glow, jewels } = creature.parts;
+  // the creature's own coals give way to the fire from his midst: not drawn at all
+  for (const f of coals) f.visible = false;
+  // no lightning: with no wheel it has nothing to strike toward, and in his glory nothing about him threatens
   metal.side = THREE.DoubleSide; // the spread wings are seen from beneath as well as above
+  // gold that keeps its colour in a bright sky: less of the sky's reflection, so its own warmth shows
+  metal.envMapIntensity = 0.4;
+  dark.envMapIntensity = 0.4;
+  jewels.gold.envMapIntensity = 0.7;
+  // his own light stands a little before him, so it lights his front evenly instead of glaring on a wing
+  glow.position.set(0, legY + 2.2, 2.6);
 
   // the legs swing from the hip
   const hips = legs.map(({ side, parts }) => {
@@ -538,6 +572,10 @@ export function anointedCherub({ scale = 2.2, seed = 11 } = {}) {
   return {
     group,
     stoneAnchors: jewels.anchors,
+    /** the gold of the breastplate and settings, for a scene that makes it shine after set() */
+    gold: jewels.gold,
+    /** his own light, for a scene that softens it in a close view after set() */
+    light: glow,
     set({ show = 1, time = 0, glory = 1, pride = 0, burn = 0, ash = 0, walk = 0, music = 0, reducedMotion = false, pixelRatio = 1 } = {}) {
       creature.set(show, time, reducedMotion, pixelRatio);
       if (!group.visible) return;
@@ -548,11 +586,11 @@ export function anointedCherub({ scale = 2.2, seed = 11 } = {}) {
       // the metal: bronze made bright gold in glory, white-gold and harsh in pride, char in the fire, ash
       col.copy(BRONZE).lerp(GOLDEN, glory).lerp(WHITE_GOLD, 0.6 * pride).lerp(CHAR, burn).lerp(ASH, ash);
       em.copy(BRONZE_GLOW).lerp(GOLDEN_GLOW, glory).lerp(WHITE_GLOW, pride).lerp(EMBER, burn);
-      const bright = ((0.35 + 0.45 * glory + 0.5 * shimmer) * (1 + 1.6 * pride) * (1 - burn) + 2.2 * burn * (1 - burn) + 0.15 * burn) * live;
+      const bright = ((0.16 + 0.16 * glory + 0.5 * shimmer) * (1 + 1.6 * pride) * (1 - burn) + 2.2 * burn * (1 - burn) + 0.15 * burn) * live;
       metal.color.copy(col);
       metal.emissive.copy(em);
       metal.emissiveIntensity = bright;
-      metal.roughness = THREE.MathUtils.lerp(THREE.MathUtils.lerp(THREE.MathUtils.lerp(0.28, 0.18, glory), 0.08, pride), 0.6, burn) * live + ash;
+      metal.roughness = THREE.MathUtils.lerp(THREE.MathUtils.lerp(THREE.MathUtils.lerp(0.28, 0.3, glory), 0.08, pride), 0.6, burn) * live + ash;
       metal.metalness = THREE.MathUtils.lerp(0.92, 0.6, burn) * live;
       dark.color.copy(col).multiplyScalar(0.55);
       dark.emissive.copy(em);
@@ -593,7 +631,7 @@ export function anointedCherub({ scale = 2.2, seed = 11 } = {}) {
       }
 
       // the eyes close in the ashes; the creature's own coals give way to the fire from his midst
-      bodyEyes.material.uniforms.uShow.value = show * live * (1 - 0.6 * burn);
+      for (const pts of [bodyEyes, ...wingEyePoints]) pts.material.uniforms.uShow.value = show * live * (1 - 0.6 * burn);
       for (const f of coals) f.material.uniforms.uAmount.value = 0;
       const sy = body.scale.y;
       fires.forEach((f, i) => {
@@ -606,11 +644,11 @@ export function anointedCherub({ scale = 2.2, seed = 11 } = {}) {
         f.material.uniforms.uAmount.value = show * fire * (1 - 0.5 * phase);
       });
 
-      // lightning only in glory, never in reduced motion; the light follows the metal
-      boltMat.opacity *= reducedMotion ? 0 : glory * live * (1 - burn);
-      bolt.visible = boltMat.opacity > 0.02;
+      // no lightning (see above); the light follows the metal
+      boltMat.opacity = 0;
+      bolt.visible = false;
       glow.color.copy(LIGHT_WARM).lerp(WHITE_GOLD, pride).lerp(EMBER, burn);
-      glow.intensity = show * live * (25 + 35 * glory + 40 * shimmer + 80 * pride + 90 * fire) + boltMat.opacity * 200;
+      glow.intensity = show * live * (25 + 35 * glory + 40 * shimmer + 80 * pride + 90 * fire);
     },
   };
 }

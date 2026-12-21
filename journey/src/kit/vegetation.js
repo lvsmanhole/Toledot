@@ -14,6 +14,11 @@ const leafSuffix = () => (mobileLeaves ? "_m" : "");
 export function useMobileLeaves(on) {
   mobileLeaves = on;
 }
+/** Where the leaf atlases are, relative to the page; a page in a subfolder points back to the site root's lib/. */
+let leafBase = "lib/";
+export function setLeafBase(href) {
+  leafBase = href;
+}
 
 /** Overall daylight 0..1 for unlit vegetation; set each frame by the landscape from the sky preset. */
 export const skyLight = { value: 1 };
@@ -295,7 +300,7 @@ function foliageTexture(key) {
       resolve(tex);
     };
     img.onerror = () => resolve(null);
-    img.src = new URL(`lib/tex/${key}_leaves${leafSuffix()}.webp`, document.baseURI).href;
+    img.src = new URL(`${leafBase}tex/${key}_leaves${leafSuffix()}.webp`, document.baseURI).href;
   });
   foliageCache.set(key, p);
   return p;

@@ -11,7 +11,7 @@ export function thunderClaps(prev, next) {
 
 // The tabrets and pipes: a frame drum on every beat under a breathy double-reed tune, 8 bars of 4 beats.
 const BPM = 84;
-const BEAT = 60 / BPM;
+export const BEAT = 60 / BPM;
 const BARS = 8;
 const BEATS = BARS * 4;
 // D Dorian, as semitones above D4: [semitones, beats held], four phrases of 8 beats.
