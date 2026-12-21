@@ -20,7 +20,7 @@ import { anointedCherub } from "../../kit/cherub.js";
 import { glowSprite, lerp, pulse, sramp } from "../../kit/common.js";
 import { createLandscape } from "../../kit/landscape.js";
 import { createStonesOfFire, height } from "../../kit/mountain.js";
-import { gardenOfGod, keepAbove } from "../garden-of-god.js";
+import { gardenOfGod, keepAbove, meshGround } from "../garden-of-god.js";
 
 const C = new THREE.Vector2(-152, 60); // the summit, on the western rim of the garden
 const F = new THREE.Vector2(0.95, 0.31).normalize(); // he faces the morning sun, as in the garden
@@ -47,35 +47,6 @@ const angleAt = (rel) => A0 + Math.PI * 2 * along(rel);
 
 // the light of the music: the beat itself; with reduced motion the same beat, softer and on a steady glow
 const beatLight = (time, level, reducedMotion) => (reducedMotion ? 0.2 * level + 0.5 * music(time, level) : music(time, level));
-
-// the ground as the terrain mesh draws it (a coarse grid out at the rim, coarser on phones), so his feet stand
-// on what is seen: the grid of createTerrain, interpolated between its corners
-function meshGround(segments) {
-  const HALF = 1100;
-  const warp = (g) => HALF * (0.3 * g + 0.7 * g * g * g);
-  const unwarp = (w) => {
-    let g = w / (HALF * 0.3);
-    g = Math.max(-1, Math.min(1, g));
-    for (let i = 0; i < 12; i++) g -= (warp(g) - w) / (HALF * (0.3 + 2.1 * g * g));
-    return g;
-  };
-  const cell = (w) => {
-    const f = ((unwarp(w) + 1) / 2) * segments;
-    const i = Math.max(0, Math.min(segments - 1, Math.floor(f)));
-    const g0 = -1 + (2 * i) / segments;
-    const g1 = -1 + (2 * (i + 1)) / segments;
-    const w0 = warp(g0);
-    const w1 = warp(g1);
-    return [w0, w1, (w - w0) / (w1 - w0)];
-  };
-  return (x, z) => {
-    const [x0, x1, fx] = cell(x);
-    const [z0, z1, fz] = cell(z);
-    const a = height(x0, z0) * (1 - fx) + height(x1, z0) * fx;
-    const b = height(x0, z1) * (1 - fx) + height(x1, z1) * fx;
-    return a * (1 - fz) + b * fz;
-  };
-}
 
 export function create(ctx) {
   const phone = Boolean(ctx.mobile);

@@ -129,3 +129,32 @@ export function keepAbove(camera, margin = 1.4) {
   const g = height(camera.position.x, camera.position.z) + margin;
   if (camera.position.y < g) camera.position.y = g;
 }
+
+// the ground as the terrain mesh draws it (a coarse grid out at the rim, coarser on phones), so his feet stand
+// on what is seen: the grid of createTerrain, interpolated between its corners
+export function meshGround(segments) {
+  const HALF = 1100;
+  const warp = (g) => HALF * (0.3 * g + 0.7 * g * g * g);
+  const unwarp = (w) => {
+    let g = w / (HALF * 0.3);
+    g = Math.max(-1, Math.min(1, g));
+    for (let i = 0; i < 12; i++) g -= (warp(g) - w) / (HALF * (0.3 + 2.1 * g * g));
+    return g;
+  };
+  const cell = (w) => {
+    const f = ((unwarp(w) + 1) / 2) * segments;
+    const i = Math.max(0, Math.min(segments - 1, Math.floor(f)));
+    const g0 = -1 + (2 * i) / segments;
+    const g1 = -1 + (2 * (i + 1)) / segments;
+    const w0 = warp(g0);
+    const w1 = warp(g1);
+    return [w0, w1, (w - w0) / (w1 - w0)];
+  };
+  return (x, z) => {
+    const [x0, x1, fx] = cell(x);
+    const [z0, z1, fz] = cell(z);
+    const a = height(x0, z0) * (1 - fx) + height(x1, z0) * fx;
+    const b = height(x0, z1) * (1 - fx) + height(x1, z1) * fx;
+    return a * (1 - fz) + b * fz;
+  };
+}
