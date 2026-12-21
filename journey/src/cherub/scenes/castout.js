@@ -535,7 +535,8 @@ export function create(ctx) {
     pk(CUT2, 17, -12, 12, -30, 4, 7, 46),
     pk(15.0, 18, -6, 12.5, -30, 2, 7.5, 46),
     // round and up over him to the mountain's side
-    pk(16.3, -6, -34, 24, 40, 0, 10, 48),
+    // (on a phone, looking along the line to him, so he is in the frame with the kings beyond)
+    phone ? aim(16.3, -6, -34, 24, 15, 48) : pk(16.3, -6, -34, 24, 40, 0, 10, 48),
     // before kings: from the mountain's side, him below, the ranks of the kings beyond against the sky,
     // the king of Tyre nearest
     pk(17.6, -40, -15, 15, 60, 0, 13, 48),

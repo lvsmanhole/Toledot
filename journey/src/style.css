@@ -184,6 +184,8 @@ body { overscroll-behavior-y: none; -webkit-tap-highlight-color: transparent; }
   .mark-sub, .bar-link { display: none; }
   .rail { display: none; }
   .bar { padding: 16px; }
+  .end { bottom: calc(132px + env(safe-area-inset-bottom)); }
+  .end-actions { gap: 10px; }
 }
 
 @media (prefers-reduced-motion: reduce) {

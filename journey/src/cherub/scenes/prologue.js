@@ -305,8 +305,33 @@ export function create(ctx) {
   const night = new THREE.Color(0.3, 0.34, 0.42);
   const dawnLight = new THREE.Color(1.0, 0.95, 0.86);
 
-  L.onUpdate(({ rel, time, wind, reducedMotion }) => {
+  // a soft dark band where his words sit, so they stay legible over the lit roofs (as in the castout scene)
+  const veil = new THREE.Mesh(
+    new THREE.PlaneGeometry(1, 1),
+    new THREE.ShaderMaterial({
+      uniforms: { uAmount: { value: 0 }, uAt: { value: 0.56 }, uWidth: { value: ctx.mobile ? 0.2 : 0.15 } },
+      vertexShader: "varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+      fragmentShader: "varying vec2 vUv; uniform float uAmount, uAt, uWidth; void main() { float d = (vUv.y - uAt) / uWidth; gl_FragColor = vec4(0.02, 0.014, 0.01, 0.7 * uAmount * exp(-d * d)); }",
+      transparent: true, depthTest: false, depthWrite: false, fog: false,
+    }),
+  );
+  veil.frustumCulled = false;
+  veil.renderOrder = 999;
+  veil.visible = false;
+  L.add(veil);
+  const veilDir = new THREE.Vector3();
+
+  L.onUpdate(({ rel, time, wind, reducedMotion, camera }) => {
     trees.update({ time, wind });
+    const band = pulse(rel, 11.2, 12.2, 16.5, 17.3);
+    veil.visible = band > 0.01;
+    if (veil.visible) {
+      veil.material.uniforms.uAmount.value = band;
+      veil.position.copy(camera.position).addScaledVector(camera.getWorldDirection(veilDir), 0.3);
+      veil.quaternion.copy(camera.quaternion);
+      const vh = 2 * 0.3 * Math.tan(THREE.MathUtils.degToRad(camera.fov) / 2);
+      veil.scale.set(vh * Math.max(3, camera.aspect * 1.5), vh * 1.05, 1);
+    }
     chebar.visible = rel < 11;
     tyre.visible = rel > 7.5;
     embers.forEach((g, i) => { g.material.opacity = 0.45 + (reducedMotion ? 0 : 0.12 * Math.sin(time * 3 + i * 2)); });
