@@ -2,6 +2,7 @@
 // and its set() is pure in its inputs, so a deep link lands on the same picture.
 import test from "node:test";
 import assert from "node:assert/strict";
+import * as THREE from "three";
 
 globalThis.document ??= { baseURI: "http://localhost/" };
 const { livingCreature, anointedCherub } = await import("../src/kit/cherub.js");
@@ -101,4 +102,27 @@ test("in ashes the stones are dark", () => {
     stones++;
   }
   assert.equal(stones, 9);
+});
+
+test("laid on the ground, he lies low and the nine fall about his midst on the ground", () => {
+  const c = anointedCherub();
+  const box = () => { c.group.updateMatrixWorld(true); const b = new THREE.Box3(); c.group.traverse((o) => { if (o.isMesh && !o.material.isShaderMaterial && o.visible) b.expandByObject(o, true); }); return b; };
+  c.set({ ...STATE, lie: 1 });
+  const lying = box();
+  assert.ok(lying.max.y < 2.2 * 2.2, `lying, he is low (${lying.max.y.toFixed(2)})`);
+  assert.ok(lying.min.y > -0.5, `and not sunk in the ground (${lying.min.y.toFixed(2)})`);
+  c.set({ ...STATE, lie: 1, ash: 1 });
+  let z = 0;
+  for (const a of c.stoneAnchors) {
+    const p = a.userData.gem.position;
+    assert.ok(Math.abs(p.y) < 0.1, `${a.name} on the ground`);
+    z += p.z / 9;
+  }
+  assert.ok(z < -1.5, `about his midst, not his feet (${z.toFixed(2)})`);
+  // standing (lie 0) is as it was
+  const d = anointedCherub();
+  d.set({ ...STATE, burn: 0.5 });
+  const e = anointedCherub();
+  e.set({ ...STATE, burn: 0.5, lie: 0 });
+  assert.deepEqual(snapshot(e.group), snapshot(d.group));
 });

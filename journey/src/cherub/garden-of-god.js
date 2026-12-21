@@ -292,7 +292,8 @@ export function createCrest(segments, material, { phone = false } = {}) {
 /**
  * The stones of fire, a full ring on the summit (Ezekiel 28:14), burning from within, each set on the ground as
  * drawn (the kit sets them on height()), each with its glow. Adds them to L. returns { fire (the fire's
- * uniforms), light (the stones' light), stonesAt: [{ x, z, glow }] }.
+ * uniforms), light (the stones' light), stonesAt: [{ x, z, glow }], mesh (the stones, one mesh; its
+ * attribute `stone` is each vertex's stone, 0 to COUNT - 1, for a scene that puts them out one by one) }.
  */
 export function summitStones(L, ground) {
   const fireStones = createStonesOfFire({ center: C, radius: RS, count: COUNT, inner: true });
@@ -308,13 +309,16 @@ export function summitStones(L, ground) {
   });
   const geo = fireStones.children.find((o) => o.isMesh).geometry;
   const pos = geo.attributes.position;
+  const which = new Float32Array(pos.count);
   for (let i = 0; i < pos.count; i++) {
     const a = Math.atan2(pos.getZ(i) - C.y, pos.getX(i) - C.x);
     const k = ((Math.round(a / ((Math.PI * 2) / COUNT)) % COUNT) + COUNT) % COUNT;
     pos.setY(i, pos.getY(i) + stonesAt[k].drop);
+    which[i] = k;
   }
+  geo.setAttribute("stone", new THREE.BufferAttribute(which, 1));
   pos.needsUpdate = true;
   geo.computeBoundingSphere();
   geo.computeBoundingBox();
-  return { fire: fireStones.userData.uniforms, light: fireStones.userData.light, stonesAt };
+  return { fire: fireStones.userData.uniforms, light: fireStones.userData.light, stonesAt, mesh: fireStones.children.find((o) => o.isMesh) };
 }

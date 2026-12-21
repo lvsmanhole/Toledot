@@ -16,7 +16,7 @@ import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js
 
 import { flame } from "./effects.js";
 import { GOLD, STONES, STONE_NAMES } from "./mountain.js";
-import { rng } from "../engine/noise.js";
+import { NOISE, rng } from "../engine/noise.js";
 
 function bronze() {
   return new THREE.MeshStandardMaterial({ color: 0xb8823e, metalness: 0.92, roughness: 0.28, emissive: 0x7a2c08, emissiveIntensity: 0.6, transparent: true });
@@ -560,11 +560,27 @@ const ENGRAVINGS = {
     float engraving() { return 0.92 + 0.08 * sin(vEng.x * 61.0) * sin(vEng.y * 57.0) * sin(vEng.z * 53.0); }`,
 };
 
-function engraved(kind, params) {
+// ember (the "fire from the midst of thee", Ezekiel 28:18): the gold cracks, and the fire shows through the
+// cracks from within while the rest goes to char; uniforms in material.userData.ember (uEmber: how far the
+// cracks have taken over, uGlow: how bright they burn). Off, the shader is as it was.
+const EMBER_GLSL = /* glsl */ `
+  {
+    vec3 q = vEng * 2.4;
+    float c1 = 1.0 - smoothstep(0.02, 0.11, abs(snoise(q)));
+    float c2 = 1.0 - smoothstep(0.02, 0.09, abs(snoise(q * 2.3 + 7.1)));
+    float crack = max(c1, 0.6 * c2);
+    float heat = 0.75 + 0.25 * snoise(q * 0.7 + vec3(0.0, uEmberTime * 0.35, 0.0));
+    vec3 fire = mix(vec3(0.9, 0.16, 0.02), vec3(1.0, 0.62, 0.2), crack * heat);
+    totalEmissiveRadiance = mix(totalEmissiveRadiance, fire * (uGlow * crack * heat + 0.02 * uGlow), uEmber);
+  }`;
+
+function engraved(kind, params, ember = false) {
   const material = new THREE.MeshStandardMaterial(params);
   const feather = kind === "feather";
+  if (ember) material.userData.ember = { uEmber: { value: 0 }, uGlow: { value: 0 }, uEmberTime: { value: 0 } };
   material.onBeforeCompile = (shader) => {
     shader.uniforms.uBump = { value: { robe: 0.005, plate: 0.004, feather: 0.0015, plain: 0.002 }[kind] };
+    if (ember) Object.assign(shader.uniforms, material.userData.ember);
     shader.vertexShader = shader.vertexShader
       .replace("#include <common>", `#include <common>\nvarying vec3 vEng;${feather ? "\nattribute vec2 fuv;\nvarying vec2 vF;" : ""}`)
       .replace("#include <begin_vertex>", `#include <begin_vertex>\nvEng = position;${feather ? "\nvF = fuv;" : ""}`);
@@ -582,8 +598,13 @@ function engraved(kind, params) {
           vec3 grad = sign(det) * (dFdx(eh) * r1 + dFdy(eh) * r2) * uBump;
           normal = normalize(abs(det) * normal - grad);
         }`);
+    if (ember) {
+      shader.fragmentShader = shader.fragmentShader
+        .replace("uniform float uBump;", `uniform float uBump, uEmber, uGlow, uEmberTime;\n${NOISE}`)
+        .replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>\n${EMBER_GLSL}`);
+    }
   };
-  material.customProgramCacheKey = () => `anointed-${kind}`;
+  material.customProgramCacheKey = () => `anointed-${kind}${ember ? "-ember" : ""}`;
   return material;
 }
 
@@ -926,10 +947,13 @@ function glintTexture() {
  * returns { group, stoneAnchors (nine Object3Ds named for the stones, in the order of Ezekiel 28:13, three
  *   rows of three on the breast, left to right and top to bottom as seen from in front), gold (the
  *   breastplate's material), light (his own light), set({ show, time, glory, pride, burn, ash, walk, music,
- *   reducedMotion, pixelRatio }) }. set is pure in its inputs; the scene moves the group along the walk
- *   itself, walk is only the phase of the stride. detail: "high" or "low" (phones).
+ *   reducedMotion, pixelRatio, lie }) }. set is pure in its inputs; the scene moves the group along the walk
+ *   itself, walk is only the phase of the stride. lie (0 standing, the default; 1 laid on his back on the
+ *   ground, his head toward the group's -z): the fire then rises from along his body, the heap settles low
+ *   on the ground and the nine scatter round his midst. detail: "high" or "low" (phones). embers: the gold
+ *   cracks in the burning and the fire shows through the cracks from within (a scene that burns him).
  */
-export function anointedCherub({ scale = 2.2, seed = 11, detail = "high" } = {}) {
+export function anointedCherub({ scale = 2.2, seed = 11, detail = "high", embers = false } = {}) {
   const hi = detail !== "low";
   const random = rng(seed);
   const group = new THREE.Group();
@@ -937,15 +961,15 @@ export function anointedCherub({ scale = 2.2, seed = 11, detail = "high" } = {})
   group.add(body);
   const SEG = hi ? 56 : 30;
 
-  const robeMat = engraved("robe", { color: GOLDEN, metalness: 1, roughness: 0.24, envMapIntensity: 1, transparent: true });
-  const wingMat = engraved("feather", { color: GOLDEN, metalness: 1, roughness: 0.28, envMapIntensity: 0.7, side: THREE.DoubleSide, transparent: true });
-  const faceMat = engraved("plain", { color: GOLDEN, metalness: 1, roughness: 0.2, envMapIntensity: 1, transparent: true });
-  const plateMat = engraved("plate", { color: new THREE.Color(...PLATE), metalness: 1, roughness: 0.2, envMapIntensity: 1.1, transparent: true });
-  const brass = engraved("plain", { color: BRASS, metalness: 1, roughness: 0.12, envMapIntensity: 1.3, transparent: true });
+  const robeMat = engraved("robe", { color: GOLDEN, metalness: 1, roughness: 0.24, envMapIntensity: 1, transparent: true }, embers);
+  const wingMat = engraved("feather", { color: GOLDEN, metalness: 1, roughness: 0.28, envMapIntensity: 0.7, side: THREE.DoubleSide, transparent: true }, embers);
+  const faceMat = engraved("plain", { color: GOLDEN, metalness: 1, roughness: 0.2, envMapIntensity: 1, transparent: true }, embers);
+  const plateMat = engraved("plate", { color: new THREE.Color(...PLATE), metalness: 1, roughness: 0.2, envMapIntensity: 1.1, transparent: true }, embers);
+  const brass = engraved("plain", { color: BRASS, metalness: 1, roughness: 0.12, envMapIntensity: 1.3, transparent: true }, embers);
   const recess = new THREE.MeshStandardMaterial({ color: 0x120a04, metalness: 0.6, roughness: 0.55, transparent: true });
   // the covering wings, close before his body, a satin gold that holds less of the sky: they face up and
   // forward, and as a mirror they gave back the bright sky as a white-hot column down his front
-  const coverMat = engraved("feather", { color: GOLDEN, metalness: 1, roughness: 0.5, envMapIntensity: 0.4, side: THREE.DoubleSide, transparent: true });
+  const coverMat = engraved("feather", { color: GOLDEN, metalness: 1, roughness: 0.5, envMapIntensity: 0.4, side: THREE.DoubleSide, transparent: true }, embers);
   const golds = [robeMat, wingMat, coverMat, faceMat];
   const materials = [robeMat, wingMat, coverMat, faceMat, plateMat, brass, recess];
 
@@ -1240,6 +1264,11 @@ export function anointedCherub({ scale = 2.2, seed = 11, detail = "high" } = {})
   const home = new THREE.Vector3();
   const glintAt = new THREE.Vector3();
   const Y_AXIS = new THREE.Vector3(0, 1, 0);
+  const Z_AXIS = new THREE.Vector3(0, 0, 1);
+  const strewn = new THREE.Vector3();
+  const rising = new THREE.Vector3();
+  const BACK = 0.76; // from his middle to his back, where he lies on it
+  const MIDST = 2.5; // how far along him, laid down, his middle is
   return {
     group,
     stoneAnchors: anchors,
@@ -1247,7 +1276,7 @@ export function anointedCherub({ scale = 2.2, seed = 11, detail = "high" } = {})
     gold: plateMat,
     /** his own light, for a scene that softens it in a close view after set() */
     light: glow,
-    set({ show = 1, time = 0, glory = 1, pride = 0, burn = 0, ash = 0, walk = 0, music = 0, reducedMotion = false, pixelRatio = 1 } = {}) {
+    set({ show = 1, time = 0, glory = 1, pride = 0, burn = 0, ash = 0, walk = 0, music = 0, reducedMotion = false, pixelRatio = 1, lie = 0 } = {}) {
       group.visible = show > 0.005;
       if (!group.visible) return;
       for (const m of materials) { m.opacity = show; m.transparent = show < 1; }
@@ -1285,6 +1314,19 @@ export function anointedCherub({ scale = 2.2, seed = 11, detail = "high" } = {})
       plateMat.roughness = THREE.MathUtils.lerp(THREE.MathUtils.lerp(0.2, 0.08, pride), 0.7, burn) * live + ash;
       plateMat.metalness = metal;
       sown.emissiveIntensity = (0.08 + 0.12 * glory + 0.3 * shimmer) * (1 - burn) * live;
+      if (embers) {
+        // the cracks open early in the burning and glow, while the gold between them goes to char
+        const open = smooth(burn * 3) * live;
+        const glowing = (3.2 * smooth(burn * 2.5) * (1 - 0.55 * burn) + 0.6 * burn) * live;
+        for (const m of materials) {
+          const e = m.userData.ember;
+          if (!e) continue;
+          e.uEmber.value = open;
+          e.uGlow.value = glowing;
+          e.uEmberTime.value = reducedMotion ? 0 : time;
+          m.color.lerp(CHAR, 0.7 * open);
+        }
+      }
       sown.color.setScalar(THREE.MathUtils.lerp(1, 0.12, Math.max(burn * 0.8, ash)));
 
       // the body: a stride, the chin lifted in pride, and at the last a low heap
@@ -1294,10 +1336,19 @@ export function anointedCherub({ scale = 2.2, seed = 11, detail = "high" } = {})
       body.position.y = reducedMotion ? 0 : Math.abs(Math.sin(walk * Math.PI * 2)) * 0.06 * live;
       body.rotation.x = -0.06 * pride * live;
       body.scale.set(1 + 0.35 * heap, 1 - 0.85 * heap, 1 + 0.35 * heap);
+      if (lie > 0) {
+        // laid on his back: his front to the sky, his back on the ground; in the ashes he settles lower (his
+        // depth, now upright, goes down) rather than shorter
+        const sz = THREE.MathUtils.lerp(1 + 0.35 * heap, 1 - 0.72 * heap, lie);
+        body.rotation.x = THREE.MathUtils.lerp(body.rotation.x, -Math.PI / 2, lie);
+        body.position.y = THREE.MathUtils.lerp(body.position.y, BACK * sz, lie);
+        body.scale.set(1 + 0.35 * heap, THREE.MathUtils.lerp(1 - 0.85 * heap, 1 - 0.25 * heap, lie), sz);
+      }
       const beat = reducedMotion ? 0 : Math.sin(time * 0.9 + seed) * 0.06;
       for (const wg of wings) {
         const k = wg.kind === "up" ? 1 : 0.35;
-        wg.holder.rotation.z = wg.side * (k * beat * live + k * 0.12 * pride * live - 0.6 * ash);
+        // (in the ashes they sink: standing, down to his sides; laid down, in along his body)
+        wg.holder.rotation.z = wg.side * (k * beat * live + k * 0.12 * pride * live - 0.6 * ash * (1 - 2 * lie));
       }
       body.updateMatrix();
 
@@ -1311,7 +1362,7 @@ export function anointedCherub({ scale = 2.2, seed = 11, detail = "high" } = {})
         m.emissiveIntensity = (def.glow + 0.25 * glory * def.glow + 0.5 * shimmer * (def.glow + 0.1)) * (1 + 2 * pride) * (1 - 0.7 * burn) * live;
         m.roughness = THREE.MathUtils.lerp(THREE.MathUtils.lerp(def.kind === "cab" ? 0.12 : 0.03, 0.01, pride), 0.9, ash);
         home.copy(anchor.position).applyMatrix4(body.matrix);
-        gem.position.copy(home).lerp(to, fall);
+        gem.position.copy(home).lerp(lie > 0 ? strewn.copy(to).addScaledVector(Z_AXIS, -MIDST * lie) : to, fall);
         gem.rotation.set(body.rotation.x + spin * fall, anchor.rotation.y, spin * 0.5 * fall);
         gem.scale.setScalar(1);
         // a glint now and then on each, in glory (held, faint, with reduced motion)
@@ -1335,6 +1386,12 @@ export function anointedCherub({ scale = 2.2, seed = 11, detail = "high" } = {})
         const a = i * 2.4;
         const r = 0.35 * (1 - 0.3 * phase);
         f.position.set(Math.sin(a) * r, (legY + 0.6 + phase * 3.8) * sy, Math.cos(a) * r + 0.1);
+        if (lie > 0) {
+          // laid down: each fire comes out of him at its own place along his body and rises from there
+          rising.set(Math.sin(a) * 0.45, legY + 0.3 + k2 * 3.6, 0.25).applyMatrix4(body.matrix);
+          rising.y += 0.15 + phase * 2.2;
+          f.position.lerp(rising, lie);
+        }
         f.material.uniforms.uTime.value = time;
         f.material.uniforms.uAmount.value = show * fire * (1 - 0.5 * phase);
         f.visible = f.material.uniforms.uAmount.value > 0.003;
