@@ -440,7 +440,7 @@ export const SCENES = [
     ],
   },
   {
-    id: "chebar", module: "chebar", length: 22, enter: t("dust", 2), years: [[0, -592], [22, -592]],
+    id: "chebar", module: "chebar", length: 28, enter: t("dust", 2), years: [[0, -592], [28, -592]],
     meanwhile: "The fifth year of Jehoiachin's captivity (Ezekiel 1:2)",
     chronicle: { chapters: ["ezekiel:1-3", "ezekiel:10"], span: 120 },
     captions: [
@@ -449,6 +449,7 @@ export const SCENES = [
       v(10, 13.5, "And every one had four faces, and every one had four wings.", "Ezekiel 1:6"),
       v(14, 17.5, "their appearance and their work was as it were a wheel in the middle of a wheel.", "Ezekiel 1:16"),
       v(18, 21.5, "This is the living creature that I saw under the God of Israel by the river of Chebar; and I knew that they were the cherubims.", "Ezekiel 10:20"),
+      n(22.5, 27.5, "In the years between, the word of the LORD came to Ezekiel about the anointed cherub in Eden. It is told on its own page, The Anointed Cherub.", "The anointed cherub"),
     ],
   },
   {
